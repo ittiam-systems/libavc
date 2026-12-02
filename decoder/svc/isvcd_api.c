@@ -387,12 +387,28 @@ static IV_API_CALL_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle, void *p
                 return IV_FAIL;
             }
 
+            /* num_disp_bufs indexes s_disp_buffer[], an IVD_VIDDEC_MAX_IO_BUFFERS entry array */
+            if(ps_ip->s_ivd_set_display_frame_ip_t.num_disp_bufs > IVD_VIDDEC_MAX_IO_BUFFERS)
+            {
+                ps_op->s_ivd_set_display_frame_op_t.u4_error_code |= 1 << IVD_UNSUPPORTEDPARAM;
+                return IV_FAIL;
+            }
+
             for(j = 0; j < ps_ip->s_ivd_set_display_frame_ip_t.num_disp_bufs; j++)
             {
                 if(ps_ip->s_ivd_set_display_frame_ip_t.s_disp_buffer[j].u4_num_bufs == 0)
                 {
                     ps_op->s_ivd_set_display_frame_op_t.u4_error_code |= 1 << IVD_UNSUPPORTEDPARAM;
                     ps_op->s_ivd_set_display_frame_op_t.u4_error_code |= IVD_DISP_FRM_ZERO_OP_BUFS;
+                    return IV_FAIL;
+                }
+
+                /* u4_num_bufs indexes pu1_bufs[] and u4_min_out_buf_size[], both */
+                /* IVD_VIDDEC_MAX_IO_BUFFERS entry arrays */
+                if(ps_ip->s_ivd_set_display_frame_ip_t.s_disp_buffer[j].u4_num_bufs >
+                   IVD_VIDDEC_MAX_IO_BUFFERS)
+                {
+                    ps_op->s_ivd_set_display_frame_op_t.u4_error_code |= 1 << IVD_UNSUPPORTEDPARAM;
                     return IV_FAIL;
                 }
 
