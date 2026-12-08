@@ -617,6 +617,10 @@ WORD32 ih264d_cavlc_4x4res_block_totalcoeff_2to10(UWORD32 u4_isdc,
         WORD32 u4_zeroes_left = u4_total_zeroes;
         k = u4_total_coeff - 1;
 
+        /* The significant coefficient map has 16 bits */
+        if(u4_scan_pos > 15)
+            return -1;
+
         /**************************************************************/
         /* Decoding Runs Begin for zeros left > 6                     */
         /**************************************************************/
@@ -933,6 +937,10 @@ WORD32 ih264d_cavlc_4x4res_block_totalcoeff_11to16(UWORD32 u4_isdc,
         WORD32 u4_scan_pos = u4_total_coeff + u4_total_zeroes - 1 + u4_isdc;
         WORD32 u4_zeroes_left = u4_total_zeroes;
         k = u4_total_coeff - 1;
+
+        /* The significant coefficient map has 16 bits */
+        if(u4_scan_pos > 15)
+            return -1;
 
         /**************************************************************/
         /* Decoding Runs for 0 < zeros left <=6                       */
