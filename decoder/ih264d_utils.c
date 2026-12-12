@@ -859,9 +859,8 @@ WORD32 ih264d_init_pic(dec_struct_t *ps_dec,
             ps_dec->u1_pic_bufs = MAX(ps_dec->u1_pic_bufs, 2);
         }
 
-        if(ps_dec->u4_share_disp_buf == 0)
-            ps_dec->u1_pic_bufs = MIN(ps_dec->u1_pic_bufs,
-                                      (H264_MAX_REF_PICS * 2));
+        ps_dec->u1_pic_bufs = MIN(ps_dec->u1_pic_bufs,
+                                  (H264_MAX_REF_PICS * 2));
 
         ps_dec->u1_max_dec_frame_buffering = MIN(
                         ps_dec->u1_max_dec_frame_buffering,
