@@ -72,6 +72,7 @@ WORD32 ih264d_parse_buffering_period(buf_period_t *ps_buf_prd,
                                      dec_bit_stream_t *ps_bitstrm,
                                      dec_struct_t *ps_dec)
 {
+    UWORD32 u4_seq_parameter_set_id;
     UWORD8 u1_seq_parameter_set_id;
     dec_seq_params_t *ps_seq;
     UWORD8 u1_nal_hrd_present, u1_vcl_hrd_present;
@@ -79,10 +80,15 @@ WORD32 ih264d_parse_buffering_period(buf_period_t *ps_buf_prd,
     UWORD32 *pu4_bitstrm_ofst = &ps_bitstrm->u4_ofst;
     UWORD32 *pu4_bitstrm_buf = ps_bitstrm->pu4_buffer;
     UNUSED(ps_buf_prd);
-    u1_seq_parameter_set_id = ih264d_uev(pu4_bitstrm_ofst,
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        return ERROR_EOB_GETBITS_T;
+    u4_seq_parameter_set_id = ih264d_uev(pu4_bitstrm_ofst,
                                          pu4_bitstrm_buf);
-    if(u1_seq_parameter_set_id >= MAX_NUM_SEQ_PARAMS)
+    if(EXCEED_OFFSET(ps_bitstrm))
+        return ERROR_EOB_GETBITS_T;
+    if(u4_seq_parameter_set_id >= MAX_NUM_SEQ_PARAMS)
         return ERROR_INVALID_SEQ_PARAM;
+    u1_seq_parameter_set_id = (UWORD8) u4_seq_parameter_set_id;
     ps_seq = &ps_dec->ps_sps[u1_seq_parameter_set_id];
     if(TRUE != ps_seq->u1_is_valid)
         return ERROR_INVALID_SEQ_PARAM;
@@ -96,28 +102,26 @@ WORD32 ih264d_parse_buffering_period(buf_period_t *ps_buf_prd,
         u1_nal_hrd_present = ps_seq->s_vui.u1_nal_hrd_params_present;
         if(u1_nal_hrd_present)
         {
+            UWORD32 u4_delay_len = ps_seq->s_vui.s_nal_hrd.u1_initial_cpb_removal_delay;
             for(i = 0; i < ps_seq->s_vui.s_nal_hrd.u4_cpb_cnt; i++)
             {
-                ih264d_get_bits_h264(
-                                ps_bitstrm,
-                                ps_seq->s_vui.s_nal_hrd.u1_initial_cpb_removal_delay);
-                ih264d_get_bits_h264(
-                                ps_bitstrm,
-                                ps_seq->s_vui.s_nal_hrd.u1_initial_cpb_removal_delay);
+                if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, (u4_delay_len << 1)))
+                    return ERROR_EOB_GETBITS_T;
+                ih264d_get_bits_h264(ps_bitstrm, u4_delay_len);
+                ih264d_get_bits_h264(ps_bitstrm, u4_delay_len);
             }
         }
 
         u1_vcl_hrd_present = ps_seq->s_vui.u1_vcl_hrd_params_present;
         if(u1_vcl_hrd_present)
         {
+            UWORD32 u4_delay_len = ps_seq->s_vui.s_vcl_hrd.u1_initial_cpb_removal_delay;
             for(i = 0; i < ps_seq->s_vui.s_vcl_hrd.u4_cpb_cnt; i++)
             {
-                ih264d_get_bits_h264(
-                                ps_bitstrm,
-                                ps_seq->s_vui.s_vcl_hrd.u1_initial_cpb_removal_delay);
-                ih264d_get_bits_h264(
-                                ps_bitstrm,
-                                ps_seq->s_vui.s_vcl_hrd.u1_initial_cpb_removal_delay);
+                if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, (u4_delay_len << 1)))
+                    return ERROR_EOB_GETBITS_T;
+                ih264d_get_bits_h264(ps_bitstrm, u4_delay_len);
+                ih264d_get_bits_h264(ps_bitstrm, u4_delay_len);
             }
         }
     }
@@ -186,6 +190,12 @@ WORD32 ih264d_parse_pic_timing(dec_bit_stream_t *ps_bitstrm,
     u4_start_offset = ps_bitstrm->u4_ofst;
     if(u1_cpb_dpb_present)
     {
+        if(!CHECK_BITS_SUFFICIENT(
+               ps_bitstrm,
+               ((UWORD32) u1_cpb_removal_delay_length + (UWORD32) u1_dpb_output_delay_length)))
+        {
+            return ERROR_EOB_GETBITS_T;
+        }
         ih264d_get_bits_h264(ps_bitstrm, u1_cpb_removal_delay_length);
         ih264d_get_bits_h264(ps_bitstrm, u1_dpb_output_delay_length);
     }
@@ -193,6 +203,10 @@ WORD32 ih264d_parse_pic_timing(dec_bit_stream_t *ps_bitstrm,
     u1_pic_struct_present_flag = ps_vu4->u1_pic_struct_present_flag;
     if(u1_pic_struct_present_flag)
     {
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 4))
+        {
+            return ERROR_EOB_GETBITS_T;
+        }
         ps_sei->u1_pic_struct = ih264d_get_bits_h264(ps_bitstrm, 4);
         ps_dec->u1_pic_struct_copy = ps_sei->u1_pic_struct;
         ps_sei->u1_is_valid = 1;
@@ -237,9 +251,19 @@ WORD32 ih264d_parse_recovery_point(dec_bit_stream_t *ps_bitstrm,
     dec_err_status_t *ps_err = ps_dec->ps_dec_err_status;
     UWORD32 *pu4_bitstrm_ofst = &ps_bitstrm->u4_ofst;
     UWORD32 *pu4_bitstrm_buf = ps_bitstrm->pu4_buffer;
+    UWORD32 u4_recovery_frame_cnt;
     UNUSED(ui4_payload_size);
-    ps_sei->u2_recovery_frame_cnt = ih264d_uev(pu4_bitstrm_ofst,
-                                               pu4_bitstrm_buf);
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 5))
+    {
+        return ERROR_EOB_GETBITS_T;
+    }
+    u4_recovery_frame_cnt = ih264d_uev(pu4_bitstrm_ofst,
+                                       pu4_bitstrm_buf);
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 4))
+    {
+        return ERROR_EOB_GETBITS_T;
+    }
+    ps_sei->u2_recovery_frame_cnt = (UWORD16) u4_recovery_frame_cnt;
     ps_err->u4_frm_sei_sync = ps_err->u4_cur_frm
                     + ps_sei->u2_recovery_frame_cnt;
     ps_sei->u1_exact_match_flag = ih264d_get_bit_h264(ps_bitstrm);
@@ -284,6 +308,12 @@ WORD32 ih264d_parse_mdcv(dec_bit_stream_t *ps_bitstrm,
     if((ps_dec == NULL) || (ps_sei == NULL))
     {
         return NOT_OK;
+    }
+
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, ((NUM_SEI_MDCV_PRIMARIES * 32) + 96)))
+    {
+        ps_sei->u1_sei_mdcv_params_present_flag = 0;
+        return ERROR_INV_SEI_MDCV_PARAMS;
     }
 
     ps_sei->u1_sei_mdcv_params_present_flag = 1;
@@ -411,6 +441,12 @@ WORD32 ih264d_parse_cll(dec_bit_stream_t *ps_bitstrm,
         return NOT_OK;
     }
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 32))
+    {
+        ps_sei->u1_sei_cll_params_present_flag = 0;
+        return ERROR_INV_SEI_CLL_PARAMS;
+    }
+
     ps_sei->u1_sei_cll_params_present_flag = 1;
 
     ps_sei->s_sei_cll_params.u2_max_content_light_level =
@@ -456,6 +492,12 @@ WORD32 ih264d_parse_ave(dec_bit_stream_t *ps_bitstrm,
     if((ps_dec == NULL) || (ps_sei == NULL))
     {
         return NOT_OK;
+    }
+
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 64))
+    {
+        ps_sei->u1_sei_ave_params_present_flag = 0;
+        return ERROR_INV_SEI_AVE_PARAMS;
     }
 
     ps_sei->u1_sei_ave_params_present_flag = 1;
@@ -522,6 +564,11 @@ WORD32 ih264d_parse_ccv(dec_bit_stream_t *ps_bitstrm,
 
     ps_sei->u1_sei_ccv_params_present_flag = 0;
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+    {
+        return ERROR_INV_SEI_CCV_PARAMS;
+    }
+
     ps_sei->s_sei_ccv_params.u1_ccv_cancel_flag = (UWORD8)ih264d_get_bit_h264(ps_bitstrm);
 
     if(ps_sei->s_sei_ccv_params.u1_ccv_cancel_flag > 1)
@@ -530,6 +577,10 @@ WORD32 ih264d_parse_ccv(dec_bit_stream_t *ps_bitstrm,
     }
     if(0 == ps_sei->s_sei_ccv_params.u1_ccv_cancel_flag)
     {
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 7))
+        {
+            return ERROR_INV_SEI_CCV_PARAMS;
+        }
         ps_sei->s_sei_ccv_params.u1_ccv_persistence_flag =
                                                 (UWORD8)ih264d_get_bit_h264(ps_bitstrm);
         if(ps_sei->s_sei_ccv_params.u1_ccv_persistence_flag > 1)
@@ -579,6 +630,10 @@ WORD32 ih264d_parse_ccv(dec_bit_stream_t *ps_bitstrm,
         /* ccv primaries */
         if(1 == ps_sei->s_sei_ccv_params.u1_ccv_primaries_present_flag)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, (NUM_SEI_CCV_PRIMARIES * 64)))
+            {
+                return ERROR_INV_SEI_CCV_PARAMS;
+            }
             for(u4_count = 0; u4_count < NUM_SEI_CCV_PRIMARIES; u4_count++)
             {
                 ps_sei->s_sei_ccv_params.ai4_ccv_primaries_x[u4_count] =
@@ -605,12 +660,20 @@ WORD32 ih264d_parse_ccv(dec_bit_stream_t *ps_bitstrm,
 
         if(1 == ps_sei->s_sei_ccv_params.u1_ccv_min_luminance_value_present_flag)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 32))
+            {
+                return ERROR_INV_SEI_CCV_PARAMS;
+            }
             ps_sei->s_sei_ccv_params.u4_ccv_min_luminance_value =
                                                 (UWORD32)ih264d_get_bits_h264(ps_bitstrm, 32);
         }
 
         if(1 == ps_sei->s_sei_ccv_params.u1_ccv_max_luminance_value_present_flag)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 32))
+            {
+                return ERROR_INV_SEI_CCV_PARAMS;
+            }
             ps_sei->s_sei_ccv_params.u4_ccv_max_luminance_value =
                                                 (UWORD32)ih264d_get_bits_h264(ps_bitstrm, 32);
             if((1 == ps_sei->s_sei_ccv_params.u1_ccv_min_luminance_value_present_flag) &&
@@ -622,6 +685,10 @@ WORD32 ih264d_parse_ccv(dec_bit_stream_t *ps_bitstrm,
         }
         if(1 == ps_sei->s_sei_ccv_params.u1_ccv_avg_luminance_value_present_flag)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 32))
+            {
+                return ERROR_INV_SEI_CCV_PARAMS;
+            }
             ps_sei->s_sei_ccv_params.u4_ccv_avg_luminance_value =
                                                 (UWORD32)ih264d_get_bits_h264(ps_bitstrm, 32);
             if((1 == ps_sei->s_sei_ccv_params.u1_ccv_min_luminance_value_present_flag) &&
@@ -688,15 +755,32 @@ WORD32 ih264d_parse_sii(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
     ps_sei->u1_sei_sii_params_present_flag = 0;
     memset(&ps_sei->s_sei_sii_params, 0, sizeof(ps_sei->s_sei_sii_params));
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+    {
+        return ERROR_INV_SEI_SII_PARAMS;
+    }
+
     ps_sei->s_sei_sii_params.u4_sii_sub_layer_idx = ih264d_uev(pu4_bitstrm_ofst, pu4_bitstrm_buf);
+    if(EXCEED_OFFSET(ps_bitstrm))
+    {
+        return ERROR_INV_SEI_SII_PARAMS;
+    }
 
     if(0 == ps_sei->s_sei_sii_params.u4_sii_sub_layer_idx)
     {
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        {
+            return ERROR_INV_SEI_SII_PARAMS;
+        }
         ps_sei->s_sei_sii_params.u1_shutter_interval_info_present_flag =
             (UWORD8) ih264d_get_bit_h264(ps_bitstrm);
 
         if(1 == ps_sei->s_sei_sii_params.u1_shutter_interval_info_present_flag)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 33))
+            {
+                return ERROR_INV_SEI_SII_PARAMS;
+            }
             ps_sei->s_sei_sii_params.u4_sii_time_scale =
                 (UWORD32) ih264d_get_bits_h264(ps_bitstrm, 32);
 
@@ -705,13 +789,28 @@ WORD32 ih264d_parse_sii(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
 
             if(1 == ps_sei->s_sei_sii_params.u1_fixed_shutter_interval_within_cvs_flag)
             {
+                if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 32))
+                {
+                    return ERROR_INV_SEI_SII_PARAMS;
+                }
                 ps_sei->s_sei_sii_params.u4_sii_num_units_in_shutter_interval =
                     (UWORD32) ih264d_get_bits_h264(ps_bitstrm, 32);
             }
             else
             {
+                if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 3))
+                {
+                    return ERROR_INV_SEI_SII_PARAMS;
+                }
                 ps_sei->s_sei_sii_params.u1_sii_max_sub_layers_minus1 =
                     (UWORD8) ih264d_get_bits_h264(ps_bitstrm, 3);
+                if(!CHECK_BITS_SUFFICIENT(
+                       ps_bitstrm,
+                       (((UWORD32) ps_sei->s_sei_sii_params.u1_sii_max_sub_layers_minus1 + 1) *
+                        32)))
+                {
+                    return ERROR_INV_SEI_SII_PARAMS;
+                }
                 for(i = 0; i <= ps_sei->s_sei_sii_params.u1_sii_max_sub_layers_minus1; i++)
                 {
                     ps_sei->s_sei_sii_params.au4_sub_layer_num_units_in_shutter_interval[i] =
@@ -772,11 +871,20 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
 
     ps_sei->u1_sei_fgc_params_present_flag = 0;
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+    {
+        return ERROR_INV_SEI_FGC_PARAMS;
+    }
+
     ps_sei->s_sei_fgc_params.u1_film_grain_characteristics_cancel_flag =
         (UWORD8) ih264d_get_bit_h264(ps_bitstrm);
 
     if(0 == ps_sei->s_sei_fgc_params.u1_film_grain_characteristics_cancel_flag)
     {
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 3))
+        {
+            return ERROR_INV_SEI_FGC_PARAMS;
+        }
         ps_sei->s_sei_fgc_params.u1_film_grain_model_id =
             (UWORD8) ih264d_get_bits_h264(ps_bitstrm, 2);
         if(ps_sei->s_sei_fgc_params.u1_film_grain_model_id > 1)
@@ -788,6 +896,10 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
 
         if(ps_sei->s_sei_fgc_params.u1_separate_colour_description_present_flag)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 31))
+            {
+                return ERROR_INV_SEI_FGC_PARAMS;
+            }
             ps_sei->s_sei_fgc_params.u1_film_grain_bit_depth_luma_minus8 =
                 (UWORD8) ih264d_get_bits_h264(ps_bitstrm, 3);
 
@@ -819,6 +931,10 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
             i4_luma_bitdepth = ps_dec->ps_cur_sps->i4_bit_depth_luma_minus8 + 8;
             i4_chroma_bitdepth = ps_dec->ps_cur_sps->i4_bit_depth_chroma_minus8 + 8;
         }
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, (6 + SEI_FGC_NUM_COLOUR_COMPONENTS)))
+        {
+            return ERROR_INV_SEI_FGC_PARAMS;
+        }
         ps_sei->s_sei_fgc_params.u1_blending_mode_id = (UWORD8) ih264d_get_bits_h264(ps_bitstrm, 2);
 
         if(ps_sei->s_sei_fgc_params.u1_blending_mode_id > 1)
@@ -839,6 +955,10 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
         {
             if(ps_sei->s_sei_fgc_params.au1_comp_model_present_flag[c])
             {
+                if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 11))
+                {
+                    return ERROR_INV_SEI_FGC_PARAMS;
+                }
                 ps_sei->s_sei_fgc_params.au1_num_intensity_intervals_minus1[c] =
                     (UWORD8) ih264d_get_bits_h264(ps_bitstrm, 8);
 
@@ -856,7 +976,7 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
                     /* Although the fag end of both the NALU and the bitstream buffer */
                     /* is being parsed, not all FGC SEI symbols would have been */
                     /* decoded semantically. The code below detects this condition */
-                    if((ps_bitstrm->u4_ofst + 8 + 8) >= ps_bitstrm->u4_max_ofst)
+                    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 16))
                     {
                         return ERROR_INV_SEI_FGC_PARAMS;
                     }
@@ -869,8 +989,16 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
 
                     for(j = 0; j <= ps_sei->s_sei_fgc_params.au1_num_model_values_minus1[c]; j++)
                     {
+                        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+                        {
+                            return ERROR_INV_SEI_FGC_PARAMS;
+                        }
                         ps_sei->s_sei_fgc_params.ai4_comp_model_value[c][i][j] =
                             (WORD32) ih264d_sev(pu4_bitstrm_ofst, pu4_bitstrm_buf);
+                        if(EXCEED_OFFSET(ps_bitstrm))
+                        {
+                            return ERROR_INV_SEI_FGC_PARAMS;
+                        }
                         if(0 == ps_sei->s_sei_fgc_params.u1_film_grain_model_id)
                         {
                             if((1 == j) || (2 == j))
@@ -916,8 +1044,16 @@ WORD32 ih264d_parse_fgc(dec_bit_stream_t *ps_bitstrm, dec_struct_t *ps_dec,
             }
         }
 
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        {
+            return ERROR_INV_SEI_FGC_PARAMS;
+        }
         ps_sei->s_sei_fgc_params.u4_film_grain_characteristics_repetition_period =
             (UWORD32) ih264d_uev(pu4_bitstrm_ofst, pu4_bitstrm_buf);
+        if(EXCEED_OFFSET(ps_bitstrm))
+        {
+            return ERROR_INV_SEI_FGC_PARAMS;
+        }
 
         if(ps_sei->s_sei_fgc_params.u4_film_grain_characteristics_repetition_period < 0 ||
            ps_sei->s_sei_fgc_params.u4_film_grain_characteristics_repetition_period > 16384)
@@ -961,6 +1097,8 @@ WORD32 ih264d_parse_sei_payload(dec_bit_stream_t *ps_bitstrm,
 {
     sei *ps_sei;
     WORD32 i4_status = 0;
+    UWORD32 u4_saved_max_ofst;
+    UWORD32 u4_payload_end_ofst;
     ps_sei = (sei *)ps_dec->ps_sei_parse;
 
     if(ui4_payload_size == 0)
@@ -969,6 +1107,17 @@ WORD32 ih264d_parse_sei_payload(dec_bit_stream_t *ps_bitstrm,
     {
         return NOT_OK;
     }
+
+    if((ps_bitstrm->u4_ofst > ps_bitstrm->u4_max_ofst) ||
+       (ui4_payload_size > ((ps_bitstrm->u4_max_ofst - ps_bitstrm->u4_ofst) >> 3)))
+    {
+        return ERROR_EOB_GETBITS_T;
+    }
+
+    /* Cap u4_max_ofst to the declared SEI payload boundary while parsing. */
+    u4_saved_max_ofst = ps_bitstrm->u4_max_ofst;
+    u4_payload_end_ofst = ps_bitstrm->u4_ofst + (ui4_payload_size << 3);
+    ps_bitstrm->u4_max_ofst = u4_payload_end_ofst;
 
     switch(ui4_payload_type)
     {
@@ -1021,6 +1170,21 @@ WORD32 ih264d_parse_sei_payload(dec_bit_stream_t *ps_bitstrm,
             i4_status = ih264d_flush_bits_h264(ps_bitstrm, (ui4_payload_size << 3));
             break;
     }
+
+    ps_bitstrm->u4_max_ofst = u4_saved_max_ofst;
+
+    if(i4_status != OK)
+    {
+        return i4_status;
+    }
+
+    if(ps_bitstrm->u4_ofst > u4_payload_end_ofst)
+    {
+        return ERROR_EOB_GETBITS_T;
+    }
+
+    ps_bitstrm->u4_ofst = u4_payload_end_ofst;
+
     return (i4_status);
 }
 
@@ -1089,7 +1253,8 @@ WORD32 ih264d_parse_sei_message(dec_struct_t *ps_dec,
         }
         ui4_payload_size += u4_bits;
 
-        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, (ui4_payload_size << 3)))
+        if((ui4_payload_size > ((ps_bitstrm->u4_max_ofst - ps_bitstrm->u4_ofst) >> 3)) ||
+           !CHECK_BITS_SUFFICIENT(ps_bitstrm, (ui4_payload_size << 3)))
         {
             return ERROR_EOB_GETBITS_T;
         }
@@ -1100,6 +1265,10 @@ WORD32 ih264d_parse_sei_message(dec_struct_t *ps_dec,
 
         if(ih264d_check_byte_aligned(ps_bitstrm) == 0)
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+            {
+                return ERROR_EOB_GETBITS_T;
+            }
             u4_bits = ih264d_get_bit_h264(ps_bitstrm);
             if(0 == u4_bits)
             {
