@@ -1250,9 +1250,9 @@ WORD32 isvcd_parse_bmb_non_direct_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
                                                            pu1_motion_pred_flag_l0);
                 else
                 {
-                    isvcd_parse_bmb_ref_index_cavlc(u1_num_mb_part, ps_bitstrm, pi1_ref_idx[0],
-                                                    u4_num_ref_idx_lx_active,
-                                                    pu1_motion_pred_flag_l0);
+                    ret = isvcd_parse_bmb_ref_index_cavlc(u1_num_mb_part, ps_bitstrm,
+                                                          pi1_ref_idx[0], u4_num_ref_idx_lx_active,
+                                                          pu1_motion_pred_flag_l0);
                     if(ret != OK) return ret;
                 }
             }
