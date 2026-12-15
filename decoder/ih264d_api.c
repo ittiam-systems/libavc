@@ -1767,9 +1767,10 @@ WORD32 ih264d_allocate_static_bufs(iv_obj_t **dec_hdl, void *pv_api_ip, void *pv
 
 
     ps_dec->u4_static_bits_buf_size = 256000;
-    pv_buf = pf_aligned_alloc(pv_mem_ctxt, 128, ps_dec->u4_static_bits_buf_size);
+    pv_buf = pf_aligned_alloc(pv_mem_ctxt, 128,
+                              ps_dec->u4_static_bits_buf_size + EXTRA_BS_OFFSET);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
-    memset(pv_buf, 0, ps_dec->u4_static_bits_buf_size);
+    memset(pv_buf, 0, ps_dec->u4_static_bits_buf_size + EXTRA_BS_OFFSET);
     ps_dec->pu1_bits_buf_static = pv_buf;
 
 
