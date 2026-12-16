@@ -225,8 +225,7 @@ bool EncHelper::initEncoder() {
   }
 
   // 4. Initialize encoder instance
-  mCodec = memRecords[0].pv_base;
-  iv_obj_t* codecObj = static_cast<iv_obj_t*>(mCodec);
+  iv_obj_t* codecObj = static_cast<iv_obj_t*>(memRecords[0].pv_base);
   codecObj->u4_size = sizeof(iv_obj_t);
   codecObj->pv_fxns = reinterpret_cast<void*>(&ih264e_api_function);
 
@@ -262,6 +261,7 @@ bool EncHelper::initEncoder() {
     deinitEncoder();
     return false;
   }
+  mCodec = codecObj;
 
   // 5. Set default parameters
   {
@@ -535,6 +535,18 @@ bool EncHelper::initEncoder() {
 void EncHelper::deinitEncoder() {
   if (mMemRecords) {
     iv_mem_rec_t* memRecords = static_cast<iv_mem_rec_t*>(mMemRecords);
+    if (mCodec) {
+      ih264e_retrieve_mem_rec_ip_t retrieveIp = {};
+      ih264e_retrieve_mem_rec_op_t retrieveOp = {};
+      retrieveIp.s_ive_ip.u4_size = sizeof(ih264e_retrieve_mem_rec_ip_t);
+      retrieveIp.s_ive_ip.e_cmd = IV_CMD_RETRIEVE_MEMREC;
+      retrieveIp.s_ive_ip.ps_mem_rec = memRecords;
+      retrieveOp.s_ive_op.u4_size = sizeof(ih264e_retrieve_mem_rec_op_t);
+
+      ih264e_api_function(static_cast<iv_obj_t*>(mCodec), &retrieveIp,
+                          &retrieveOp);
+      mCodec = nullptr;
+    }
     for (size_t i = 0; i < mNumMemRecords; ++i) {
       if (memRecords[i].pv_base) {
         alignedFree(memRecords[i].pv_base);
