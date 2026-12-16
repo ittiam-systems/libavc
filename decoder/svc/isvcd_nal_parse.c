@@ -261,13 +261,13 @@ WORD32 isvcd_get_dqid_node(dqid_ctxt_t *ps_dqid_ctxt, UWORD8 u1_dqid, dqid_node_
         {
             if(SVCD_FALSE == ps_dqid_node->u1_valid_flag)
             {
+                /* Update the node structure */
+                ps_rqrd_dqid_node = ps_dqid_node;
                 break;
             }
             /* Loop updates */
             ps_dqid_node += 1;
         } /* Loop over all the nodes */
-        /* Update the node structure */
-        ps_rqrd_dqid_node = ps_dqid_node;
     }
 
     /* sanity checks */
@@ -1065,7 +1065,7 @@ void isvcd_update_nal_ctxt(nal_parse_ctxt_t *ps_nal_parse_ctxt, vcl_nal_t *ps_vc
 
     if(VCL_NAL == ps_nal_prms->i4_derived_nal_type)
     {
-        dqid_node_t *ps_dqid_node;
+        dqid_node_t *ps_dqid_node = NULL;
         vcl_node_t *ps_node;
         WORD32 i4_status;
         dec_pic_params_t *ps_pps;
@@ -1082,6 +1082,10 @@ void isvcd_update_nal_ctxt(nal_parse_ctxt_t *ps_nal_parse_ctxt, vcl_nal_t *ps_vc
         /* Get the VCL NAL node */
         i4_status = isvcd_get_dqid_node(&ps_nal_parse_ctxt->s_dqid_ctxt,
                                         (UWORD8) ps_nal_parse_ctxt->i4_prev_dq_id, &ps_dqid_node);
+        if((OK != i4_status) || (NULL == ps_dqid_node))
+        {
+            return;
+        }
 
         ps_node = ps_dqid_node->ps_vcl_node;
 
