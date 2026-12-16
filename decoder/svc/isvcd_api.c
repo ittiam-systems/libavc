@@ -4864,6 +4864,11 @@ WORD32 isvcd_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
         return IV_FAIL;
     }
 
+    for(u1_res_id = 0; u1_res_id < MAX_NUM_RES_LYRS; u1_res_id++)
+    {
+        ps_svcd_ctxt->ps_svc_dec_lyr[u1_res_id].s_dec.i4_error_code = 0;
+    }
+
     ps_dec_op->u4_error_code = 0;
     ps_dec_op->e_pic_type = IV_NA_FRAME;
     ps_dec_op->u4_output_present = 0;
