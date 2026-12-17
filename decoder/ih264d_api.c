@@ -2910,13 +2910,13 @@ WORD32 ih264d_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
 
 
     {
-        /* In case the decoder is configured to run in low delay mode,
-         * then get display buffer and then format convert.
-         * Note in this mode, format conversion does not run paralelly in a thread and adds to the codec cycles
+        /* Retrieve a ready display buffer at end of picture and complete
+         * format conversion below.
+         * Note: format conversion does not run in parallel in a thread and
+         * adds to the codec cycles.
          */
-
-        if((IVD_DECODE_FRAME_OUT == ps_dec->e_frm_out_mode)
-                        && ps_dec->u1_init_dec_flag)
+        if(ps_dec->u1_init_dec_flag && (0 == ps_dec->i4_decode_header) &&
+           (IV_SUCCESS == check_app_out_buf_size(ps_dec)))
         {
 
             ih264d_get_next_display_field(ps_dec, ps_dec->ps_out_buffer,
