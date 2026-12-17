@@ -248,23 +248,8 @@ WORD32 ih264d_decode_recon_tfr_nmb_thread(dec_struct_t * ps_dec,
             }
             else
             {
-                if(ps_dec->u4_output_present && (2 == ps_dec->u4_num_cores) &&
-                   (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-                {
-                    ps_dec->u4_fmt_conv_num_rows =
-                                MIN(FMT_CONV_NUM_ROWS,
-                                    (ps_dec->s_disp_frame_info.u4_y_ht
-                                                    - ps_dec->u4_fmt_conv_cur_row));
-                    ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                          ps_dec->u4_fmt_conv_cur_row,
-                                          ps_dec->u4_fmt_conv_num_rows);
-                    ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
-                }
-                else
-                {
-                    nop_cnt = 8*128;
-                    ithread_yield();
-                }
+                nop_cnt = 8*128;
+                ithread_yield();
             }
         }
     }
@@ -473,18 +458,6 @@ WORD32 ih264d_decode_slice_thread(dec_struct_t *ps_dec)
                 nop_cnt -= 128;
                 NOP(128);
             }
-            else if(ps_dec->u4_output_present && (2 == ps_dec->u4_num_cores) &&
-               (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-            {
-                ps_dec->u4_fmt_conv_num_rows =
-                                MIN(FMT_CONV_NUM_ROWS,
-                                    (ps_dec->s_disp_frame_info.u4_y_ht
-                                                    - ps_dec->u4_fmt_conv_cur_row));
-                ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                      ps_dec->u4_fmt_conv_cur_row,
-                                      ps_dec->u4_fmt_conv_num_rows);
-                ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
-            }
             else
             {
                 nop_cnt = 8*128;
@@ -647,18 +620,6 @@ void ih264d_decode_picture_thread(dec_struct_t *ps_dec )
             }
 
         }
-        if(ps_dec->u4_output_present && (2 == ps_dec->u4_num_cores) &&
-            (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-        {
-            ps_dec->u4_fmt_conv_num_rows =
-                            (ps_dec->s_disp_frame_info.u4_y_ht
-                                            - ps_dec->u4_fmt_conv_cur_row);
-            ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                ps_dec->u4_fmt_conv_cur_row,
-                                ps_dec->u4_fmt_conv_num_rows);
-            ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
-        }
-
         if(ps_dec->i4_threads_active)
         {
             ret = ithread_mutex_lock(ps_dec->apv_proc_done_mutex[0]);

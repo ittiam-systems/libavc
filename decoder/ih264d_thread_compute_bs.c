@@ -427,23 +427,8 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
             }
             else
             {
-                if(ps_dec->u4_output_present &&
-                   (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-                {
-                    ps_dec->u4_fmt_conv_num_rows =
-                                    MIN(FMT_CONV_NUM_ROWS,
-                                        (ps_dec->s_disp_frame_info.u4_y_ht
-                                                        - ps_dec->u4_fmt_conv_cur_row));
-                    ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                          ps_dec->u4_fmt_conv_cur_row,
-                                          ps_dec->u4_fmt_conv_num_rows);
-                    ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
-                }
-                else
-                {
-                    nop_cnt = 8*128;
-                    ithread_yield();
-                }
+                nop_cnt = 8*128;
+                ithread_yield();
             }
             DEBUG_THREADS_PRINTF("waiting for mb mapcur_dec_mb_num = %d,ps_dec->u2_cur_mb_addr  = %d\n",u2_cur_dec_mb_num,
                             ps_dec->u2_cur_mb_addr);
@@ -565,23 +550,8 @@ void ih264d_recon_deblk_slice(dec_struct_t *ps_dec, tfr_ctxt_t *ps_tfr_cxt)
                 }
                 else
                 {
-                    if(ps_dec->u4_output_present &&
-                       (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-                    {
-                        ps_dec->u4_fmt_conv_num_rows =
-                                        MIN(FMT_CONV_NUM_ROWS,
-                                            (ps_dec->s_disp_frame_info.u4_y_ht
-                                                            - ps_dec->u4_fmt_conv_cur_row));
-                        ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                              ps_dec->u4_fmt_conv_cur_row,
-                                              ps_dec->u4_fmt_conv_num_rows);
-                        ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
-                    }
-                    else
-                    {
-                        nop_cnt = 8*128;
-                        ithread_yield();
-                    }
+                    nop_cnt = 8*128;
+                    ithread_yield();
                 }
             }
         }
@@ -753,19 +723,6 @@ void ih264d_recon_deblk_thread(dec_struct_t *ps_dec)
 
         }
 
-        if(ps_dec->u4_output_present &&
-            (3 == ps_dec->u4_num_cores) &&
-            (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-        {
-            ps_dec->u4_fmt_conv_num_rows =
-                            (ps_dec->s_disp_frame_info.u4_y_ht
-                                            - ps_dec->u4_fmt_conv_cur_row);
-            ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                ps_dec->u4_fmt_conv_cur_row,
-                                ps_dec->u4_fmt_conv_num_rows);
-            ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
-
-        }
         if(ps_dec->i4_threads_active)
         {
         ret = ithread_mutex_lock(ps_dec->apv_proc_done_mutex[1]);

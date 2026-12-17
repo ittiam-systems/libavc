@@ -1159,8 +1159,10 @@ WORD32 ih264d_parse_sps(dec_struct_t *ps_dec, dec_bit_stream_t *ps_bitstrm)
 
         if(ps_seq->u1_frame_mbs_only_flag != 1)
             reorder_depth *= 2;
+        /* Ready frames are popped in the same call, removing the extra
+         * DISPLAY_LATENCY margin while keeping reorder_depth. */
         ps_dec->i4_reorder_depth = ps_dec->u4_disable_ref_retention ? 0 :
-                        (reorder_depth + DISPLAY_LATENCY);
+                                   reorder_depth;
     }
     ps_dec->u2_disp_height = i4_cropped_ht;
     ps_dec->u2_disp_width = i4_cropped_wd;
