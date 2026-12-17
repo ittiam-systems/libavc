@@ -130,6 +130,12 @@ typedef enum
     PROC_DONE,
 } proc_state_t;
 
+typedef enum
+{
+    WORKER_JOB_DECODE = 0,
+    WORKER_JOB_FMT_CONV,
+} worker_job_t;
+
 /** Structure for the MV bank */
 typedef struct _mv_pred_t
 {
@@ -1348,6 +1354,13 @@ typedef struct _DecStruct
      * Process state end - One for each thread
      */
     proc_state_t ai4_process_done[2];
+
+    /**
+     * Per-worker job type and row band for end of decode format conversion
+     */
+    worker_job_t ae_worker_job[2];
+    UWORD32 au4_fmt_conv_start_row[2];
+    UWORD32 au4_fmt_conv_num_rows[2];
 
     /**
      * Flag to signal processing thread to exit
