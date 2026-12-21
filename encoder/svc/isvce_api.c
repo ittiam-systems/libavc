@@ -127,6 +127,7 @@
 #include "isvce_downscaler.h"
 #include "isvce_encode.h"
 #include "isvce_encode_header.h"
+#include "isvce_error.h"
 #include "isvce_ibl_eval.h"
 #include "isvce_ilp_mv.h"
 #include "isvce_intra_modes_eval.h"
@@ -325,6 +326,14 @@ static IV_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle, void *pv_api_ip,
                 return (IV_FAIL);
             }
 
+            if((ps_ip->s_svc_inp_params.u1_num_spatial_layers < 1) ||
+               (ps_ip->s_svc_inp_params.u1_num_spatial_layers > MAX_NUM_SPATIAL_LAYERS))
+            {
+                ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
+                ps_op->s_ive_op.u4_error_code |= IH264E_INVALID_NUM_SPATIAL_LAYERS;
+                return (IV_FAIL);
+            }
+
             /* verify number of mem rec ptr */
             if(NULL == ps_ip->s_ive_ip.ps_mem_rec)
             {
@@ -394,6 +403,14 @@ static IV_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle, void *pv_api_ip,
             {
                 ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
                 ps_op->s_ive_op.u4_error_code |= IH264E_HEIGHT_NOT_SUPPORTED;
+                return (IV_FAIL);
+            }
+
+            if((ps_ip->s_svc_inp_params.u1_num_spatial_layers < 1) ||
+               (ps_ip->s_svc_inp_params.u1_num_spatial_layers > MAX_NUM_SPATIAL_LAYERS))
+            {
+                ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
+                ps_op->s_ive_op.u4_error_code |= IH264E_INVALID_NUM_SPATIAL_LAYERS;
                 return (IV_FAIL);
             }
 
