@@ -403,6 +403,11 @@ WORD32 isvce_svc_au_props_validate(svc_inp_params_t *ps_svc_inp_params, UWORD32 
        (ps_svc_inp_params->u1_num_spatial_layers > u1_max_num_spatial_layers))
     {
         u4_error_code |= IH264E_INVALID_SVC_PARAMS | IH264E_INVALID_NUM_SPATIAL_LAYERS;
+
+        /* The dimension checks below index au4_svc_wd[] and au4_svc_ht[] with
+         * u1_num_spatial_layers - 1, so they must not run with a layer count
+         * outside the supported range */
+        return u4_error_code;
     }
 
     {
