@@ -75,6 +75,7 @@ WORD32 ih264d_decode_pic_order_cnt(UWORD8 u1_is_idr_slice,
                                    WORD32 *pi4_poc);
 void ih264d_release_display_bufs(dec_struct_t *ps_dec);
 WORD32 ih264d_assign_display_seq(dec_struct_t *ps_dec);
+void ih264d_try_assign_display_seq_early(dec_struct_t *ps_dec);
 void ih264d_assign_pic_num(dec_struct_t *ps_dec);
 
 void ih264d_unpack_coeff4x4_dc_4x4blk(tu_sblk4x4_coeff_data_t *ps_tu_4x4,

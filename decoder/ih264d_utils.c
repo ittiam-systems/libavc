@@ -1265,6 +1265,64 @@ void ih264d_release_display_field(dec_struct_t *ps_dec,
 
     }
 }
+
+/* Finds the lowest-POC picture in the DPB display list (ai4_poc_buf_id_map)
+ * and moves it to the display manager (pv_disp_buf_mgr). When i4_limit_poc is
+ * non-zero, only bumps if the lowest POC is less than i4_max_poc; skips
+ * bumping if the candidate matches i4_exclude_buf_id. */
+static WORD32 ih264d_bump_min_poc_pic(dec_struct_t *ps_dec,
+                                      WORD32 i4_limit_poc,
+                                      WORD32 i4_max_poc,
+                                      WORD32 i4_exclude_buf_id)
+{
+    WORD32 i;
+    WORD32 i4_min_poc = 0x7fffffff;
+    WORD32 i4_min_poc_buf_id = -1;
+    WORD32 i4_min_index = -1;
+    dpb_manager_t *ps_dpb_mgr = ps_dec->ps_dpb_mgr;
+    WORD32 (*i4_poc_buf_id_map)[3] = ps_dpb_mgr->ai4_poc_buf_id_map;
+
+    for(i = 0; i < MAX_BUF_ID_MAP_ENTRIES; i++)
+    {
+        if((i4_poc_buf_id_map[i][0] != -1) &&
+           (DO_NOT_DISP != i4_poc_buf_id_map[i][0]))
+        {
+            /* Checking for <= is necessary to handle cases where there is one
+               valid buffer with poc set to 0x7FFFFFFF. */
+            if(i4_poc_buf_id_map[i][1] <= i4_min_poc)
+            {
+                i4_min_poc = i4_poc_buf_id_map[i][1];
+                i4_min_poc_buf_id = i4_poc_buf_id_map[i][0];
+                i4_min_index = i;
+            }
+        }
+    }
+
+    if((i4_min_index != -1) &&
+       (DO_NOT_DISP != i4_min_poc_buf_id) &&
+       (!i4_limit_poc || (i4_min_poc < i4_max_poc)) &&
+       (i4_min_poc_buf_id != i4_exclude_buf_id))
+    {
+        ps_dec->i4_cur_display_seq++;
+        ih264_disp_mgr_add(
+                        (disp_mgr_t *)ps_dec->pv_disp_buf_mgr,
+                        i4_min_poc_buf_id, ps_dec->i4_cur_display_seq,
+                        ps_dec->apv_buf_id_pic_buf_map[i4_min_poc_buf_id]);
+        i4_poc_buf_id_map[i4_min_index][0] = -1;
+        i4_poc_buf_id_map[i4_min_index][1] = 0x7fffffff;
+        ps_dpb_mgr->i1_poc_buf_id_entries--;
+    }
+    else if(DO_NOT_DISP == i4_min_poc_buf_id)
+    {
+        WORD32 i4_error_code;
+        i4_error_code = ERROR_GAPS_IN_FRM_NUM;
+//      i4_error_code |= 1<<IVD_CORRUPTEDDATA;
+        return i4_error_code;
+    }
+
+    return OK;
+}
+
 /*****************************************************************************/
 /*  Function Name : ih264d_assign_display_seq                                         */
 /*                                                                           */
@@ -1289,56 +1347,59 @@ void ih264d_release_display_field(dec_struct_t *ps_dec,
 /*****************************************************************************/
 WORD32 ih264d_assign_display_seq(dec_struct_t *ps_dec)
 {
-    WORD32 i;
-    WORD32 i4_min_poc;
-    WORD32 i4_min_poc_buf_id;
-    WORD32 i4_min_index;
     dpb_manager_t *ps_dpb_mgr = ps_dec->ps_dpb_mgr;
-    WORD32 (*i4_poc_buf_id_map)[3] = ps_dpb_mgr->ai4_poc_buf_id_map;
-
-    i4_min_poc = 0x7fffffff;
-    i4_min_poc_buf_id = -1;
-    i4_min_index = -1;
 
     if(ps_dpb_mgr->i1_poc_buf_id_entries >= ps_dec->i4_display_delay)
     {
-        for(i = 0; i < MAX_BUF_ID_MAP_ENTRIES; i++)
-        {
-            if((i4_poc_buf_id_map[i][0] != -1)
-                            && (DO_NOT_DISP
-                                            != ps_dpb_mgr->ai4_poc_buf_id_map[i][0]))
-            {
-                /* Checking for <= is necessary to handle cases where there is one
-                   valid buffer with poc set to 0x7FFFFFFF. */
-                if(i4_poc_buf_id_map[i][1] <= i4_min_poc)
-                {
-                    i4_min_poc = i4_poc_buf_id_map[i][1];
-                    i4_min_poc_buf_id = i4_poc_buf_id_map[i][0];
-                    i4_min_index = i;
-                }
-            }
-        }
-
-        if((i4_min_index != -1) && (DO_NOT_DISP != i4_min_poc_buf_id))
-        {
-            ps_dec->i4_cur_display_seq++;
-            ih264_disp_mgr_add(
-                            (disp_mgr_t *)ps_dec->pv_disp_buf_mgr,
-                            i4_min_poc_buf_id, ps_dec->i4_cur_display_seq,
-                            ps_dec->apv_buf_id_pic_buf_map[i4_min_poc_buf_id]);
-            i4_poc_buf_id_map[i4_min_index][0] = -1;
-            i4_poc_buf_id_map[i4_min_index][1] = 0x7fffffff;
-            ps_dpb_mgr->i1_poc_buf_id_entries--;
-        }
-        else if(DO_NOT_DISP == i4_min_poc_buf_id)
-        {
-            WORD32 i4_error_code;
-            i4_error_code = ERROR_GAPS_IN_FRM_NUM;
-//          i4_error_code |= 1<<IVD_CORRUPTEDDATA;
-            return i4_error_code;
-        }
+        return ih264d_bump_min_poc_pic(ps_dec, 0, 0, -1);
     }
     return OK;
+}
+
+/*!
+ **************************************************************************
+ * \if Function name : ih264d_try_assign_display_seq_early \endif
+ *
+ * \brief            : Speculatively moves the lowest-POC finished picture
+ *                     from the DPB display list to the display manager at
+ *                     start of picture when the display manager is empty,
+ *                     the DPB display list already holds
+ *                     (i4_display_delay - 1) pictures, and its lowest POC
+ *                     is less than the current picture's display POC,
+ *                     allowing worker threads to overlap format conversion
+ *                     with decoding the current picture.
+ **************************************************************************
+ */
+void ih264d_try_assign_display_seq_early(dec_struct_t *ps_dec)
+{
+    dpb_manager_t *ps_dpb_mgr = ps_dec->ps_dpb_mgr;
+    disp_mgr_t *ps_disp_mgr = (disp_mgr_t *)ps_dec->pv_disp_buf_mgr;
+    WORD64 i8_cur_disp_poc;
+
+    if(ps_dec->i4_display_delay <= 1)
+    {
+        return;
+    }
+
+    i8_cur_disp_poc = (WORD64)ps_dec->i4_prev_max_display_seq +
+                      ps_dec->ps_cur_pic->i4_poc;
+    if(IS_OUT_OF_RANGE_S32(i8_cur_disp_poc))
+    {
+        return;
+    }
+
+    H264_MUTEX_LOCK(&ps_dec->process_disp_mutex);
+    if(ih264_disp_mgr_is_empty(ps_disp_mgr))
+    {
+        ih264d_delete_nonref_nondisplay_pics(ps_dpb_mgr);
+
+        if(ps_dpb_mgr->i1_poc_buf_id_entries >= (ps_dec->i4_display_delay - 1))
+        {
+            ih264d_bump_min_poc_pic(ps_dec, 1, (WORD32)i8_cur_disp_poc,
+                                    (WORD32)ps_dec->u1_pic_buf_id);
+        }
+    }
+    H264_MUTEX_UNLOCK(&ps_dec->process_disp_mutex);
 }
 
 /*****************************************************************************/

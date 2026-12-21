@@ -1566,6 +1566,13 @@ WORD32 ih264d_parse_decode_slice(UWORD8 u1_is_idr_slice,
             ret = ih264d_start_of_pic(ps_dec, i4_poc, &s_tmp_poc, u2_frame_num, ps_pps);
             if(ret != OK)
                 return ret;
+
+            /* Skip field pictures (two fields share one display entry) and
+             * skipped frames before trying to bump an older frame early. */
+            if(!u1_field_pic_flag && (0 == ps_dec->u4_skip_frm_mask))
+            {
+                ih264d_try_assign_display_seq_early(ps_dec);
+            }
         }
 
         ps_dec->u4_output_present = 0;
