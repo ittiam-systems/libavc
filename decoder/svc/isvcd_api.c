@@ -1706,7 +1706,7 @@ WORD32 isvcd_nal_parse_ctxt_create(svc_dec_ctxt_t *ps_svcd_ctxt, void *pv_api_ip
     /*-----------------------------------------------------------------------*/
     /* Common memory                                                         */
     /*-----------------------------------------------------------------------*/
-    size = UP_ALIGN_8(HEADER_BUFFER_LEN_BEFORE_EP);
+    size = UP_ALIGN_8(HEADER_BUFFER_LEN_BEFORE_EP) + EXTRA_BS_OFFSET;
     pv_buf = pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
     memset(pv_buf, 0, size);
@@ -1721,13 +1721,13 @@ WORD32 isvcd_nal_parse_ctxt_create(svc_dec_ctxt_t *ps_svcd_ctxt, void *pv_api_ip
     memset(pv_buf, 0, size);
     ps_nal_parse_ctxt->pv_nal_unit = pv_buf;
 
-    size = MAX_VCL_NAL_BUFF_SIZE * sizeof(UWORD8);
+    size = (MAX_VCL_NAL_BUFF_SIZE + EXTRA_BS_OFFSET) * sizeof(UWORD8);
     pv_buf = pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
     memset(pv_buf, 0, size);
     ps_svcd_ctxt->pv_vcl_nal_buff = pv_buf;
 
-    size = MAX_NON_VCL_NAL_BUFF_SIZE * sizeof(UWORD8);
+    size = (MAX_NON_VCL_NAL_BUFF_SIZE + EXTRA_BS_OFFSET) * sizeof(UWORD8);
     pv_buf = pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
     memset(pv_buf, 0, size);
@@ -2785,9 +2785,10 @@ WORD32 isvcd_allocate_static_bufs(iv_obj_t **dec_hdl, void *pv_api_ip, void *pv_
         ps_svc_lyr_dec->pv_scratch_subset_sps = pv_buf;
 
         ps_dec->u4_static_bits_buf_size = 256000;
-        pv_buf = pf_aligned_alloc(pv_mem_ctxt, 128, ps_dec->u4_static_bits_buf_size);
+        pv_buf =
+            pf_aligned_alloc(pv_mem_ctxt, 128, ps_dec->u4_static_bits_buf_size + EXTRA_BS_OFFSET);
         RETURN_IF((NULL == pv_buf), IV_FAIL);
-        memset(pv_buf, 0, ps_dec->u4_static_bits_buf_size);
+        memset(pv_buf, 0, ps_dec->u4_static_bits_buf_size + EXTRA_BS_OFFSET);
         ps_dec->pu1_bits_buf_static = pv_buf;
 
         size = ((TOTAL_LIST_ENTRIES + PAD_MAP_IDX_POC) * sizeof(void *));
