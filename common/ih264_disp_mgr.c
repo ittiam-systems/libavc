@@ -33,6 +33,7 @@
 *  - ih264_disp_mgr_init
 *  - ih264_disp_mgr_add
 *  - ih264_disp_mgr_get
+*  - ih264_disp_mgr_is_empty
 *
 * @remarks
 *  none
@@ -186,4 +187,38 @@ void* ih264_disp_mgr_get(disp_mgr_t *ps_disp_mgr, WORD32 *pi4_buf_id)
     ps_disp_mgr->ai4_abs_poc[min_poc_id] = DEFAULT_POC;
 
     return pv_ret_ptr;
+}
+
+/**
+*******************************************************************************
+*
+* @brief Checks whether the display manager has no queued buffers
+*
+* @par Description:
+*  Returns 1 if no valid display buffer is present in the display manager,
+*  0 otherwise.
+*
+* @param[in] ps_disp_mgr
+*  Pointer to the display buffer structure
+*
+* @returns  1 if empty, 0 otherwise
+*
+* @remarks
+*  None
+*
+*******************************************************************************
+*/
+WORD32 ih264_disp_mgr_is_empty(disp_mgr_t *ps_disp_mgr)
+{
+    WORD32 id;
+
+    for(id = 0; id < DISP_MGR_MAX_CNT; id++)
+    {
+        if(DEFAULT_POC != ps_disp_mgr->ai4_abs_poc[id])
+        {
+            return 0;
+        }
+    }
+
+    return 1;
 }

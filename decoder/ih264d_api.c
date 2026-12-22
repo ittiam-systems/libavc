@@ -2163,6 +2163,93 @@ WORD32 check_app_out_buf_size(dec_struct_t *ps_dec)
 }
 
 
+/**
+ *******************************************************************************
+ *
+ * @brief Completes remaining format conversion rows for the current display
+ *        frame, splitting rows across active persistent worker threads when
+ *        beneficial.
+ *
+ *******************************************************************************
+ */
+static void ih264d_complete_format_convert(dec_struct_t *ps_dec)
+{
+    UWORD32 u4_start_row = ps_dec->u4_fmt_conv_cur_row;
+    UWORD32 u4_y_ht = ps_dec->s_disp_frame_info.u4_y_ht;
+    UWORD32 u4_rem_rows;
+    UWORD32 au4_use_worker[2];
+    UWORD32 u4_num_threads;
+    UWORD32 u4_band_rows;
+    UWORD32 u4_cur_row;
+    UWORD32 u4_idx;
+
+    if(u4_start_row >= u4_y_ht)
+    {
+        return;
+    }
+
+    if((0 != ps_dec->s_disp_op.u4_error_code) ||
+       ((1 == ps_dec->u4_share_disp_buf) &&
+        (ps_dec->s_disp_op.e_output_format == IV_YUV_420SP_UV)))
+    {
+        ps_dec->u4_fmt_conv_cur_row = u4_y_ht;
+        return;
+    }
+
+    u4_rem_rows = u4_y_ht - u4_start_row;
+    au4_use_worker[0] = (ps_dec->u4_dec_thread_created != 0) ? 1 : 0;
+    au4_use_worker[1] = ((ps_dec->u4_bs_deblk_thread_created != 0) &&
+                         (3 == ps_dec->u4_num_cores)) ? 1 : 0;
+    u4_num_threads = 1 + au4_use_worker[0] + au4_use_worker[1];
+
+    if(!ps_dec->i4_threads_active || !ps_dec->u1_separate_parse ||
+       ps_dec->i4_break_threads || (u4_num_threads <= 1) ||
+       (u4_start_row & 1) || (u4_rem_rows < (u4_num_threads * 2)) ||
+       ((ps_dec->s_disp_frame_info.u4_y_wd * u4_rem_rows) <
+        FMT_CONV_MIN_PIXELS))
+    {
+        ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
+                              u4_start_row, u4_rem_rows);
+        ps_dec->u4_fmt_conv_cur_row = u4_y_ht;
+        return;
+    }
+
+    u4_band_rows = ((u4_rem_rows / u4_num_threads) >> 1) << 1;
+    u4_cur_row = u4_start_row + u4_band_rows;
+
+    for(u4_idx = 0; u4_idx < 2; u4_idx++)
+    {
+        if(au4_use_worker[u4_idx])
+        {
+            ps_dec->au4_fmt_conv_start_row[u4_idx] = u4_cur_row;
+            ps_dec->au4_fmt_conv_num_rows[u4_idx] =
+                            ((0 == u4_idx) && au4_use_worker[1]) ?
+                            u4_band_rows : (u4_y_ht - u4_cur_row);
+            u4_cur_row += ps_dec->au4_fmt_conv_num_rows[u4_idx];
+
+            ithread_mutex_lock(ps_dec->apv_proc_start_mutex[u4_idx]);
+            ps_dec->ae_worker_job[u4_idx] = WORKER_JOB_FMT_CONV;
+            ps_dec->ai4_process_start[u4_idx] = PROC_START;
+            ithread_cond_signal(ps_dec->apv_proc_start_condition[u4_idx]);
+            ithread_mutex_unlock(ps_dec->apv_proc_start_mutex[u4_idx]);
+        }
+    }
+
+    ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
+                          u4_start_row, u4_band_rows);
+
+    if(au4_use_worker[0])
+    {
+        ih264d_signal_decode_thread(ps_dec);
+    }
+    if(au4_use_worker[1])
+    {
+        ih264d_signal_bs_deblk_thread(ps_dec);
+    }
+
+    ps_dec->u4_fmt_conv_cur_row = u4_y_ht;
+}
+
 /*****************************************************************************/
 /*                                                                           */
 /*  Function Name :  ih264d_video_decode                                     */
@@ -2259,6 +2346,7 @@ WORD32 ih264d_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
             RETURN_IF((ret != IV_SUCCESS), ret);
 
             ps_dec->ai4_process_start[i] = PROC_INIT;
+            ps_dec->ae_worker_job[i] = WORKER_JOB_DECODE;
 
             ret = ithread_mutex_unlock(ps_dec->apv_proc_start_mutex[i]);
             RETURN_IF((ret != IV_SUCCESS), ret);
@@ -2910,13 +2998,21 @@ WORD32 ih264d_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
 
 
     {
-        /* In case the decoder is configured to run in low delay mode,
-         * then get display buffer and then format convert.
-         * Note in this mode, format conversion does not run paralelly in a thread and adds to the codec cycles
-         */
+        /* Retrieve the display buffer at end of picture when start of picture
+         * did not produce output (e.g., in IVD_DECODE_FRAME_OUT mode, or when
+         * the frame to display is the currently decoded frame itself). Format
+         * conversion is then deferred to end of picture below, where active
+         * worker threads split the rows and complete it in parallel.
+        */
 
-        if((IVD_DECODE_FRAME_OUT == ps_dec->e_frm_out_mode)
-                        && ps_dec->u1_init_dec_flag)
+        if(((IVD_DECODE_FRAME_OUT == ps_dec->e_frm_out_mode) ||
+            ((0 == ps_dec->u4_output_present) &&
+             (0 == ps_dec->i4_decode_header) &&
+             (0 != ps_dec->u4_pic_buf_got) &&
+             (0 == (ps_dec->ps_dec_err_status->u1_err_flag & REJECT_CUR_PIC)) &&
+             !IS_IVD_FATAL_ERROR(ps_dec_op->u4_error_code) &&
+             (IV_SUCCESS == check_app_out_buf_size(ps_dec)))) &&
+           ps_dec->u1_init_dec_flag)
         {
 
             ih264d_get_next_display_field(ps_dec, ps_dec->ps_out_buffer,
@@ -2935,12 +3031,7 @@ WORD32 ih264d_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
         if(ps_dec->u4_output_present &&
           (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
         {
-            ps_dec->u4_fmt_conv_num_rows = ps_dec->s_disp_frame_info.u4_y_ht
-                            - ps_dec->u4_fmt_conv_cur_row;
-            ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                  ps_dec->u4_fmt_conv_cur_row,
-                                  ps_dec->u4_fmt_conv_num_rows);
-            ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
+            ih264d_complete_format_convert(ps_dec);
         }
 
         ih264d_release_display_field(ps_dec, &(ps_dec->s_disp_op));

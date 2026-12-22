@@ -713,6 +713,7 @@ void ih264d_recon_deblk_thread(dec_struct_t *ps_dec)
 
     while(1)
     {
+        worker_job_t e_worker_job = WORKER_JOB_DECODE;
         if(ps_dec->i4_threads_active)
         {
             ret = ithread_mutex_lock(ps_dec->apv_proc_start_mutex[1]);
@@ -724,6 +725,8 @@ void ih264d_recon_deblk_thread(dec_struct_t *ps_dec)
                 ithread_cond_wait(ps_dec->apv_proc_start_condition[1],
                                   ps_dec->apv_proc_start_mutex[1]);
             }
+            e_worker_job = ps_dec->ae_worker_job[1];
+            ps_dec->ae_worker_job[1] = WORKER_JOB_DECODE;
             ps_dec->ai4_process_start[1] = PROC_IN_PROGRESS;
 
             ret = ithread_mutex_unlock(ps_dec->apv_proc_start_mutex[1]);
@@ -731,40 +734,49 @@ void ih264d_recon_deblk_thread(dec_struct_t *ps_dec)
                 break;
         }
 
-        while(1)
+        if(WORKER_JOB_FMT_CONV == e_worker_job)
         {
-
-            DEBUG_THREADS_PRINTF(" Entering compute bs slice\n");
-            ih264d_recon_deblk_slice(ps_dec, ps_tfr_cxt);
-
-            DEBUG_THREADS_PRINTF(" Exit  compute bs slice \n");
-
-            if((ps_dec->cur_recon_mb_num > ps_dec->ps_cur_sps->u4_max_mb_addr) ||
-               (ps_dec->i4_error_code != 0) || (ps_dec->i4_break_threads == 1))
-            {
-                    break;
-            }
-            else
-            {
-                ps_dec->ps_computebs_cur_slice++;
-                ps_dec->u2_cur_slice_num_bs++;
-            }
-            DEBUG_THREADS_PRINTF("CBS thread:Got next slice/end of frame signal \n ");
-
-        }
-
-        if(ps_dec->u4_output_present &&
-            (3 == ps_dec->u4_num_cores) &&
-            (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
-        {
-            ps_dec->u4_fmt_conv_num_rows =
-                            (ps_dec->s_disp_frame_info.u4_y_ht
-                                            - ps_dec->u4_fmt_conv_cur_row);
             ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
-                                ps_dec->u4_fmt_conv_cur_row,
-                                ps_dec->u4_fmt_conv_num_rows);
-            ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
+                                  ps_dec->au4_fmt_conv_start_row[1],
+                                  ps_dec->au4_fmt_conv_num_rows[1]);
+        }
+        else
+        {
+            while(1)
+            {
 
+                DEBUG_THREADS_PRINTF(" Entering compute bs slice\n");
+                ih264d_recon_deblk_slice(ps_dec, ps_tfr_cxt);
+
+                DEBUG_THREADS_PRINTF(" Exit  compute bs slice \n");
+
+                if((ps_dec->cur_recon_mb_num > ps_dec->ps_cur_sps->u4_max_mb_addr) ||
+                   (ps_dec->i4_error_code != 0) || (ps_dec->i4_break_threads == 1))
+                {
+                        break;
+                }
+                else
+                {
+                    ps_dec->ps_computebs_cur_slice++;
+                    ps_dec->u2_cur_slice_num_bs++;
+                }
+                DEBUG_THREADS_PRINTF("CBS thread:Got next slice/end of frame signal \n ");
+
+            }
+
+            if(ps_dec->u4_output_present &&
+                (3 == ps_dec->u4_num_cores) &&
+                (ps_dec->u4_fmt_conv_cur_row < ps_dec->s_disp_frame_info.u4_y_ht))
+            {
+                ps_dec->u4_fmt_conv_num_rows =
+                                (ps_dec->s_disp_frame_info.u4_y_ht
+                                                - ps_dec->u4_fmt_conv_cur_row);
+                ih264d_format_convert(ps_dec, &(ps_dec->s_disp_op),
+                                    ps_dec->u4_fmt_conv_cur_row,
+                                    ps_dec->u4_fmt_conv_num_rows);
+                ps_dec->u4_fmt_conv_cur_row += ps_dec->u4_fmt_conv_num_rows;
+
+            }
         }
         if(ps_dec->i4_threads_active)
         {

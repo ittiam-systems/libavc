@@ -77,4 +77,6 @@ WORD32 ih264_disp_mgr_add(disp_mgr_t *ps_disp_mgr,
 
 void* ih264_disp_mgr_get(disp_mgr_t *ps_disp_mgr, WORD32 *pi4_buf_id);
 
+WORD32 ih264_disp_mgr_is_empty(disp_mgr_t *ps_disp_mgr);
+
 #endif  /* _IH264_DISP_MGR_H_ */

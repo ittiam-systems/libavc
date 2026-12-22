@@ -44,6 +44,9 @@
 #define H264_MIN_FRAME_HEIGHT               16
 
 #define FMT_CONV_NUM_ROWS       16
+/* Skip multi-threaded format conversion below 640x360 where thread wakeup
+ * overhead outweighs the parallel speedup. */
+#define FMT_CONV_MIN_PIXELS     (640 * 360)
 
 /** Decoder currently has an additional latency of 2 pictures when
   * returning output for display
