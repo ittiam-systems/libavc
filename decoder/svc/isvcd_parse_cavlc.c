@@ -160,7 +160,7 @@ WORD32 isvcd_parse_bmb_ref_index_cavlc(
             u4_word = 0;
             if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
             *pu4_bitstream_off = u4_bitstream_offset;
-            u4_ref_idx = ((1 << u4_ldz) + u4_word - 1);
+            u4_ref_idx = ((1U << u4_ldz) + u4_word - 1);
             // inlining ih264d_uev
             if(u4_ref_idx > u4_num_ref_idx_active_minus1) return ERROR_REF_IDX;
 
@@ -227,7 +227,7 @@ WORD32 isvcd_parse_pmb_ref_index_cavlc(
             u4_word = 0;
             if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
             *pu4_bitstream_off = u4_bitstream_offset;
-            u4_ref_idx = ((1 << u4_ldz) + u4_word - 1);
+            u4_ref_idx = ((1U << u4_ldz) + u4_word - 1);
 
             // Inlined ih264d_uev
             if(u4_ref_idx > u4_num_ref_idx_active_minus1) return ERROR_REF_IDX;

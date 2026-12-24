@@ -918,7 +918,7 @@ WORD32 isvcd_parse_inter_slice_data_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
                 GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
             }
             *pu4_bitstrm_ofst = u4_bitstream_offset;
-            i2_mb_skip_run = ((1 << u4_ldz) + u4_word - 1);
+            i2_mb_skip_run = ((1U << u4_ldz) + u4_word - 1);
             // Inlined ih264d_uev
             COPYTHECONTEXT("mb_skip_run", i2_mb_skip_run);
             uc_more_data_flag = MORE_RBSP_DATA(ps_bitstrm);
@@ -991,7 +991,7 @@ WORD32 isvcd_parse_inter_slice_data_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
                 u4_word = 0;
                 if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
                 *pu4_bitstrm_ofst = u4_bitstream_offset;
-                u4_temp = ((1 << u4_ldz) + u4_word - 1);
+                u4_temp = ((1U << u4_ldz) + u4_word - 1);
                 // Inlined ih264d_uev
                 if(u4_temp > (UWORD32) (25 + u1_mb_threshold)) return ERROR_MB_TYPE;
                 u1_mb_type = u4_temp;
@@ -1676,7 +1676,7 @@ WORD32 isvcd_parse_inter_slice_data_cavlc_enh_lyr(svc_dec_lyr_struct_t *ps_svc_l
                 GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
             }
             *pu4_bitstrm_ofst = u4_bitstream_offset;
-            i2_mb_skip_run = ((1 << u4_ldz) + u4_word - 1);
+            i2_mb_skip_run = ((1U << u4_ldz) + u4_word - 1);
 
             COPYTHECONTEXT("mb_skip_run", i2_mb_skip_run);
             uc_more_data_flag = MORE_RBSP_DATA(ps_bitstrm);
@@ -1769,7 +1769,7 @@ WORD32 isvcd_parse_inter_slice_data_cavlc_enh_lyr(svc_dec_lyr_struct_t *ps_svc_l
                     u4_word = 0;
                     if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
                     *pu4_bitstrm_ofst = u4_bitstream_offset;
-                    u4_temp = ((1 << u4_ldz) + u4_word - 1);
+                    u4_temp = ((1U << u4_ldz) + u4_word - 1);
 
                     if(u4_temp > (UWORD32) (25 + u1_mb_threshold)) return ERROR_MB_TYPE;
                     u1_mb_type = u4_temp;
@@ -2343,7 +2343,7 @@ WORD32 isvcd_parse_pmb_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec, dec_mb_info_t
             u4_word = 0;
             if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
             *pu4_bitstrm_ofst = u4_bitstream_offset;
-            ui_sub_mb_mode = ((1 << u4_ldz) + u4_word - 1);
+            ui_sub_mb_mode = ((1U << u4_ldz) + u4_word - 1);
             // Inlined ih264d_uev
 
             if(ui_sub_mb_mode > 3)
@@ -2502,7 +2502,7 @@ WORD32 isvcd_parse_pmb_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec, dec_mb_info_t
                     if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
 
                     *pu4_bitstrm_ofst = u4_bitstream_offset;
-                    u4_abs_val = ((1 << u4_ldz) + u4_word) >> 1;
+                    u4_abs_val = ((1U << u4_ldz) + u4_word) >> 1;
 
                     if(u4_word & 0x1)
                         i2_mvx = (-(WORD32) u4_abs_val);
@@ -2572,7 +2572,7 @@ WORD32 isvcd_parse_pmb_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec, dec_mb_info_t
         u4_word = 0;
         if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
         *pu4_bitstrm_ofst = u4_bitstream_offset;
-        u4_cbp = ((1 << u4_ldz) + u4_word - 1);
+        u4_cbp = ((1U << u4_ldz) + u4_word - 1);
 
         if(u4_cbp > 47) return ERROR_CBP;
 
@@ -2610,7 +2610,7 @@ WORD32 isvcd_parse_pmb_cavlc(svc_dec_lyr_struct_t *ps_svc_lyr_dec, dec_mb_info_t
             if(u4_ldz) GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
 
             *pu4_bitstrm_ofst = u4_bitstream_offset;
-            u4_abs_val = ((1 << u4_ldz) + u4_word) >> 1;
+            u4_abs_val = ((1U << u4_ldz) + u4_word) >> 1;
 
             if(u4_word & 0x1)
                 i_temp = (-(WORD32) u4_abs_val);

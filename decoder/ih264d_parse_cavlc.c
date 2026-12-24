@@ -91,7 +91,7 @@ UWORD32 ih264d_uev(UWORD32 *pu4_bitstrm_ofst, UWORD32 *pu4_bitstrm_buf)
     if(u4_ldz)
         GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
     *pu4_bitstrm_ofst = u4_bitstream_offset;
-    return ((1 << u4_ldz) + u4_word - 1);
+    return ((1U << u4_ldz) + u4_word - 1);
 }
 
 /*****************************************************************************/
@@ -139,7 +139,7 @@ WORD32 ih264d_sev(UWORD32 *pu4_bitstrm_ofst, UWORD32 *pu4_bitstrm_buf)
         GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
 
     *pu4_bitstrm_ofst = u4_bitstream_offset;
-    u4_abs_val = ((1 << u4_ldz) + u4_word) >> 1;
+    u4_abs_val = ((1U << u4_ldz) + u4_word) >> 1;
 
     if(u4_word & 0x1)
         return (-(WORD32)u4_abs_val);
@@ -259,9 +259,18 @@ WORD32 ih264d_uvlc(dec_bit_stream_t *ps_bitstrm,
         return 0;
     }
 
+    if(clz >= 31)
+    {
+        /* Saturate: suffix does not fit the 32-bit window; callers
+           range-check the result and reject the syntax element. */
+        *pi_bitstrm_ofst = *pi_bitstrm_ofst + (2 * clz) + 1;
+        ps_bitstrm->u4_ofst = *pi_bitstrm_ofst;
+        return 2147483647;
+    }
+
     word <<= (clz + 1);
     word >>= (32 - clz);
-    code_num = (1 << clz) + word - 1;
+    code_num = (1U << clz) + word - 1;
     *pi_bitstrm_ofst = *pi_bitstrm_ofst + (2 * clz) + 1;
     ps_bitstrm->u4_ofst = *pi_bitstrm_ofst;
 
@@ -1574,7 +1583,7 @@ WORD32 ih264d_parse_pmb_ref_index_cavlc(UWORD32 u4_num_part, /* Number of partit
         if(u4_ldz)
             GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
         *pu4_bitstream_off = u4_bitstream_offset;
-        u4_ref_idx = ((1 << u4_ldz) + u4_word - 1);
+        u4_ref_idx = ((1U << u4_ldz) + u4_word - 1);
 //Inlined ih264d_uev
 
         if(u4_ref_idx > u4_num_ref_idx_active_minus1)
@@ -1687,7 +1696,7 @@ WORD32 ih264d_parse_bmb_ref_index_cavlc(UWORD32 u4_num_part, /* Number of partit
             if(u4_ldz)
                 GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
             *pu4_bitstream_off = u4_bitstream_offset;
-            u4_ref_idx = ((1 << u4_ldz) + u4_word - 1);
+            u4_ref_idx = ((1U << u4_ldz) + u4_word - 1);
 //inlining ih264d_uev
             if(u4_ref_idx > u4_num_ref_idx_active_minus1)
                 return ERROR_REF_IDX;

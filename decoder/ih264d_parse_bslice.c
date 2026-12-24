@@ -124,7 +124,7 @@ WORD32 ih264d_parse_bmb_non_direct_cavlc(dec_struct_t * ps_dec,
                 GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf,
                         u4_ldz);
             *pu4_bitstrm_ofst = u4_bitstream_offset;
-            ui_sub_mb_mode = ((1 << u4_ldz) + u4_word - 1);
+            ui_sub_mb_mode = ((1U << u4_ldz) + u4_word - 1);
 //Inlined ih264d_uev
 
             if(ui_sub_mb_mode > 12)
@@ -327,7 +327,7 @@ WORD32 ih264d_parse_bmb_non_direct_cavlc(dec_struct_t * ps_dec,
                                         pu4_bitstrm_buf, u4_ldz);
 
                             *pu4_bitstrm_ofst = u4_bitstream_offset;
-                            u4_abs_val = ((1 << u4_ldz) + u4_word) >> 1;
+                            u4_abs_val = ((1U << u4_ldz) + u4_word) >> 1;
 
                             if(u4_word & 0x1)
                                 i2_mvx = (-(WORD32)u4_abs_val);
@@ -358,7 +358,7 @@ WORD32 ih264d_parse_bmb_non_direct_cavlc(dec_struct_t * ps_dec,
                                         pu4_bitstrm_buf, u4_ldz);
 
                             *pu4_bitstrm_ofst = u4_bitstream_offset;
-                            u4_abs_val = ((1 << u4_ldz) + u4_word) >> 1;
+                            u4_abs_val = ((1U << u4_ldz) + u4_word) >> 1;
 
                             if(u4_word & 0x1)
                                 i2_mvy = (-(WORD32)u4_abs_val);
@@ -805,7 +805,7 @@ WORD32 ih264d_parse_bmb_cavlc(dec_struct_t * ps_dec,
         if(u4_ldz)
             GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
         *pu4_bitstrm_ofst = u4_bitstream_offset;
-        u4_cbp = ((1 << u4_ldz) + u4_word - 1);
+        u4_cbp = ((1U << u4_ldz) + u4_word - 1);
 //Inlined ih264d_uev
         if(u4_cbp > 47)
             return ERROR_CBP;
@@ -849,7 +849,7 @@ WORD32 ih264d_parse_bmb_cavlc(dec_struct_t * ps_dec,
             GETBITS(u4_word, u4_bitstream_offset, pu4_bitstrm_buf, u4_ldz);
 
         *pu4_bitstrm_ofst = u4_bitstream_offset;
-        u4_abs_val = ((1 << u4_ldz) + u4_word) >> 1;
+        u4_abs_val = ((1U << u4_ldz) + u4_word) >> 1;
 
         if(u4_word & 0x1)
             i_temp = (-(WORD32)u4_abs_val);
