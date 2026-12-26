@@ -433,6 +433,10 @@ WORD32 isvce_svc_au_props_validate(svc_inp_params_t *ps_svc_inp_params, UWORD32 
         if(!u1_is_input_ratio_valid)
         {
             u4_error_code |= IH264E_INVALID_SVC_PARAMS | IH264E_INVALID_SPATIAL_RES_RATIO;
+
+            /* The dimension checks below divide by d_spatial_res_ratio, so
+             * they must not run with a ratio outside the supported set */
+            return u4_error_code;
         }
     }
 
@@ -1667,6 +1671,15 @@ void isvce_get_svc_compliant_dimensions(UWORD8 u1_num_spatial_layers, DOUBLE d_s
 {
     DOUBLE d_scaling_factor_power_num_layers_minus1 = 0;
     UWORD32 u4_constraint_offset = 0;
+
+    if((d_scaling_factor != 1.5) && (d_scaling_factor != 2))
+    {
+        /* Callers validate the ratio and report the error; do not derive
+         * dimensions from an unsupported value here */
+        *pu4_svc_comp_wd = u4_wd;
+        *pu4_svc_comp_ht = u4_ht;
+        return;
+    }
 
     d_scaling_factor_power_num_layers_minus1 = pow(d_scaling_factor, u1_num_spatial_layers - 1);
 

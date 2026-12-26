@@ -334,6 +334,14 @@ static IV_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle, void *pv_api_ip,
                 return (IV_FAIL);
             }
 
+            if((ps_ip->s_svc_inp_params.d_spatial_res_ratio != 1.5) &&
+               (ps_ip->s_svc_inp_params.d_spatial_res_ratio != 2))
+            {
+                ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
+                ps_op->s_ive_op.u4_error_code |= IH264E_INVALID_SPATIAL_RES_RATIO;
+                return (IV_FAIL);
+            }
+
             /* verify number of mem rec ptr */
             if(NULL == ps_ip->s_ive_ip.ps_mem_rec)
             {
@@ -411,6 +419,14 @@ static IV_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle, void *pv_api_ip,
             {
                 ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
                 ps_op->s_ive_op.u4_error_code |= IH264E_INVALID_NUM_SPATIAL_LAYERS;
+                return (IV_FAIL);
+            }
+
+            if((ps_ip->s_svc_inp_params.d_spatial_res_ratio != 1.5) &&
+               (ps_ip->s_svc_inp_params.d_spatial_res_ratio != 2))
+            {
+                ps_op->s_ive_op.u4_error_code |= 1 << IVE_UNSUPPORTEDPARAM;
+                ps_op->s_ive_op.u4_error_code |= IH264E_INVALID_SPATIAL_RES_RATIO;
                 return (IV_FAIL);
             }
 
