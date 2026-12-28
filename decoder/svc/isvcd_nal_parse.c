@@ -1791,7 +1791,10 @@ WORD32 isvcd_nal_parse_vcl_nal_partial(void *pv_nal_parse_ctxt, UWORD8 *pu1_stre
         nal_buf_t *ps_prefix_nal_buf;
 
         ps_prefix_nal_buf = &ps_nal_parse_ctxt->s_prefix_nal_buf;
-        if(SVCD_TRUE == ps_prefix_nal_buf->i4_valid_flag)
+        /* copy only if prefix NAL is not already at top of the buffer */
+        if((SVCD_TRUE == ps_prefix_nal_buf->i4_valid_flag) &&
+           !((ps_prefix_nal_buf->pu1_buf >= (UWORD8 *) ps_nal_parse_ctxt->pv_vcl_nal_buf) &&
+             (ps_prefix_nal_buf->pu1_buf < ps_nal_parse_ctxt->pu1_vcl_nal_buf)))
         {
             WORD32 i4_buf_size;
             UWORD8 *pu1_vcl_nal;
