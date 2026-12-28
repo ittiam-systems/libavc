@@ -1544,10 +1544,10 @@ WORD32 ih264d_parse_residual4x4_cabac(dec_struct_t * ps_dec,
                 /*-----------------------------------------------------------*/
                 /* Scaling and storing the values back                       */
                 /*-----------------------------------------------------------*/
-                *pi2_coeff_data++ = ((i_z0 + i_z3) * u4_scale) >> 5;
-                *pi2_coeff_data++ = ((i_z0 - i_z3) * u4_scale) >> 5;
-                *pi2_coeff_data++ = ((i_z1 + i_z2) * u4_scale) >> 5;
-                *pi2_coeff_data++ = ((i_z1 - i_z2) * u4_scale) >> 5;
+                *pi2_coeff_data++ = ((i_z0 + i_z3) * (WORD64) u4_scale) >> 5;
+                *pi2_coeff_data++ = ((i_z0 - i_z3) * (WORD64) u4_scale) >> 5;
+                *pi2_coeff_data++ = ((i_z1 + i_z2) * (WORD64) u4_scale) >> 5;
+                *pi2_coeff_data++ = ((i_z1 - i_z2) * (WORD64) u4_scale) >> 5;
 
                 ps_dec->pv_parse_tu_coeff_data = (void *)pi2_coeff_data;
 
