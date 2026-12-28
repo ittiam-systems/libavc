@@ -1114,6 +1114,10 @@ WORD32 ih264d_parse_decode_slice(UWORD8 u1_is_idr_slice,
         u1_slice_type -= 5;
     }
 
+    /* IDR picture can only have I slices */
+    if(u1_is_idr_slice && (u1_slice_type != I_SLICE))
+        return ERROR_INV_SLC_TYPE_T;
+
     if(ps_dec->u4_disable_ref_retention)
     {
         if((u1_slice_type != I_SLICE) && (0 == ps_dec->u1_top_bottom_decoded))
