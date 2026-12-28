@@ -72,24 +72,36 @@ WORD32 ih264d_parse_hrd_parametres(hrd_t *ps_hrd,
     UWORD32 *pu4_bitstrm_ofst = &ps_bitstrm->u4_ofst;
     UWORD32 *pu4_bitstrm_buf = ps_bitstrm->pu4_buffer;
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        return ERROR_INV_SPS_PPS_T;
     ps_hrd->u4_cpb_cnt = 1
                     + ih264d_uev(pu4_bitstrm_ofst, pu4_bitstrm_buf);
-    if(ps_hrd->u4_cpb_cnt > 31)
+    if(EXCEED_OFFSET(ps_bitstrm) || (ps_hrd->u4_cpb_cnt > 31))
+        return ERROR_INV_SPS_PPS_T;
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 8))
         return ERROR_INV_SPS_PPS_T;
     ps_hrd->u1_bit_rate_scale = ih264d_get_bits_h264(ps_bitstrm, 4);
     ps_hrd->u1_cpb_size_scale = ih264d_get_bits_h264(ps_bitstrm, 4);
 
     for(u1_index = 0; u1_index < (UWORD8)ps_hrd->u4_cpb_cnt; u1_index++)
     {
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+            return ERROR_INV_SPS_PPS_T;
         ps_hrd->u4_bit_rate[u1_index] = 1
                         + ih264d_uev(pu4_bitstrm_ofst,
                                      pu4_bitstrm_buf);
+        if(EXCEED_OFFSET(ps_bitstrm) || !CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+            return ERROR_INV_SPS_PPS_T;
         ps_hrd->u4_cpb_size[u1_index] = 1
                         + ih264d_uev(pu4_bitstrm_ofst,
                                      pu4_bitstrm_buf);
+        if(EXCEED_OFFSET(ps_bitstrm) || !CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+            return ERROR_INV_SPS_PPS_T;
         ps_hrd->u1_cbr_flag[u1_index] = ih264d_get_bits_h264(ps_bitstrm, 1);
     }
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 20))
+        return ERROR_INV_SPS_PPS_T;
     ps_hrd->u1_initial_cpb_removal_delay = 1
                     + ih264d_get_bits_h264(ps_bitstrm, 5);
     ps_hrd->u1_cpb_removal_delay_length = 1

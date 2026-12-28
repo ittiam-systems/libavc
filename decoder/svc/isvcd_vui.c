@@ -71,14 +71,23 @@ WORD32 isvcd_parse_vui_ext_parametres(svc_vui_ext_t *ps_svc_vui_ext, dec_bit_str
     WORD32 ret;
     UWORD32 u4_i;
 
+    if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+    {
+        return ERROR_INV_SPS_PPS_T;
+    }
     ps_svc_vui_ext->u4_vui_ext_num_entries_minus1 = ih264d_uev(pu4_bitstrm_ofst, pu4_bitstrm_buf);
-    if(ps_svc_vui_ext->u4_vui_ext_num_entries_minus1 > 1023)
+    if(EXCEED_OFFSET(ps_bitstrm) || (ps_svc_vui_ext->u4_vui_ext_num_entries_minus1 > 1023))
     {
         return ERROR_INV_SPS_PPS_T;
     }
 
     for(u4_i = 0; u4_i <= ps_svc_vui_ext->u4_vui_ext_num_entries_minus1; u4_i++)
     {
+        /* dependency_id:3 + quality_id:4 + temporal_id:3 + timing_info_present:1 */
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 11))
+        {
+            return ERROR_INV_SPS_PPS_T;
+        }
         ps_svc_vui_ext->u1_vui_ext_dependency_id[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 3);
         ps_svc_vui_ext->u1_vui_ext_quality_id[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 4);
         ps_svc_vui_ext->u1_vui_ext_temporal_id[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 3);
@@ -86,6 +95,10 @@ WORD32 isvcd_parse_vui_ext_parametres(svc_vui_ext_t *ps_svc_vui_ext, dec_bit_str
 
         if(1 == ps_svc_vui_ext->u1_vui_ext_timing_info_present_flag[u4_i])
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 65))
+            {
+                return ERROR_INV_SPS_PPS_T;
+            }
             ps_svc_vui_ext->u4_vui_ext_num_units_in_tick[u4_i] =
                 ih264d_get_bits_h264(ps_bitstrm, 32);
             ps_svc_vui_ext->u4_vui_ext_time_scale[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 32);
@@ -93,12 +106,20 @@ WORD32 isvcd_parse_vui_ext_parametres(svc_vui_ext_t *ps_svc_vui_ext, dec_bit_str
                 ih264d_get_bit_h264(ps_bitstrm);
         }
 
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        {
+            return ERROR_INV_SPS_PPS_T;
+        }
         ps_svc_vui_ext->u1_vui_ext_nal_hrd_params_present_flag[u4_i] =
             ih264d_get_bit_h264(ps_bitstrm);
         if(ps_svc_vui_ext->u1_vui_ext_nal_hrd_params_present_flag[u4_i])
         {
             ret = ih264d_parse_hrd_parametres(&ps_svc_vui_ext->s_nal_hrd[u4_i], ps_bitstrm);
             if(ret != OK) return ret;
+        }
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        {
+            return ERROR_INV_SPS_PPS_T;
         }
         ps_svc_vui_ext->u1_vui_ext_vcl_hrd_params_present_flag[u4_i] =
             ih264d_get_bit_h264(ps_bitstrm);
@@ -110,9 +131,22 @@ WORD32 isvcd_parse_vui_ext_parametres(svc_vui_ext_t *ps_svc_vui_ext, dec_bit_str
         if(ps_svc_vui_ext->u1_vui_ext_nal_hrd_params_present_flag[u4_i] ||
            ps_svc_vui_ext->u1_vui_ext_vcl_hrd_params_present_flag[u4_i])
         {
+            if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+            {
+                return ERROR_INV_SPS_PPS_T;
+            }
             ps_svc_vui_ext->u1_vui_ext_low_delay_hrd_flag[u4_i] = ih264d_get_bit_h264(ps_bitstrm);
         }
+        if(!CHECK_BITS_SUFFICIENT(ps_bitstrm, 1))
+        {
+            return ERROR_INV_SPS_PPS_T;
+        }
         ps_svc_vui_ext->u1_vui_ext_pic_struct_present_flag[u4_i] = ih264d_get_bit_h264(ps_bitstrm);
+    }
+
+    if(EXCEED_OFFSET(ps_bitstrm))
+    {
+        return ERROR_INV_SPS_PPS_T;
     }
     return OK;
 }

@@ -35,4 +35,7 @@ if(ENABLE_TESTS)
 
   include("${AVC_ROOT}/tests/decoder/DecHelper.cmake")
   include("${AVC_ROOT}/tests/encoder/EncHelper.cmake")
+  if(${ENABLE_SVC})
+    include("${AVC_ROOT}/tests/decoder/SvcDecHelper.cmake")
+  endif()
 endif()
