@@ -81,6 +81,9 @@ WORD32 ih264d_parse_hrd_parametres(hrd_t *ps_hrd,
 
     for(u1_index = 0; u1_index < (UWORD8)ps_hrd->u4_cpb_cnt; u1_index++)
     {
+        /* Return error if bitstream read has exceeded the NAL size */
+        if(ps_bitstrm->u4_ofst > ps_bitstrm->u4_max_ofst)
+            return ERROR_INV_SPS_PPS_T;
         ps_hrd->u4_bit_rate[u1_index] = 1
                         + ih264d_uev(pu4_bitstrm_ofst,
                                      pu4_bitstrm_buf);
