@@ -79,6 +79,11 @@ WORD32 isvcd_parse_vui_ext_parametres(svc_vui_ext_t *ps_svc_vui_ext, dec_bit_str
 
     for(u4_i = 0; u4_i <= ps_svc_vui_ext->u4_vui_ext_num_entries_minus1; u4_i++)
     {
+        /* Return error if bitstream read has exceeded the NAL size */
+        if(ps_bitstrm->u4_ofst > ps_bitstrm->u4_max_ofst)
+        {
+            return ERROR_INV_SPS_PPS_T;
+        }
         ps_svc_vui_ext->u1_vui_ext_dependency_id[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 3);
         ps_svc_vui_ext->u1_vui_ext_quality_id[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 4);
         ps_svc_vui_ext->u1_vui_ext_temporal_id[u4_i] = ih264d_get_bits_h264(ps_bitstrm, 3);
