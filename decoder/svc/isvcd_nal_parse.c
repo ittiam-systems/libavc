@@ -127,6 +127,10 @@ void isvcd_get_nal_buf(nal_parse_ctxt_t *ps_nal_parse_ctxt, nal_buf_t **pps_nal_
         ps_nal_buf = &ps_nal_parse_ctxt->s_nal_buf;
     }
 
+    /* The callers store this pointer into the parse context without checking */
+    /* the derived NAL type, hence it has to be set on all paths              */
+    *pps_nal_buf = ps_nal_buf;
+
     /* Initialize the buffer structure */
     ps_nal_buf->i4_valid_flag = SVCD_TRUE;
     if(VCL_NAL == ps_nal_prms->i4_derived_nal_type)
@@ -140,10 +144,7 @@ void isvcd_get_nal_buf(nal_parse_ctxt_t *ps_nal_parse_ctxt, nal_buf_t **pps_nal_
     else
     {
         ps_nal_buf->pu1_buf = NULL;
-        return;
     }
-
-    *pps_nal_buf = ps_nal_buf;
 }
 
 /*****************************************************************************/
