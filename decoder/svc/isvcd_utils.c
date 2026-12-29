@@ -196,7 +196,8 @@ WORD16 isvcd_allocate_dynamic_bufs(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
                                                 sizeof(inter_lyr_mb_prms_t);
 
     /* Luma Residual data at each layer : dafault 0*/
-    size = ((ps_dec->u2_pic_wd + 4) * (ps_dec->u2_pic_ht + 4)) * sizeof(WORD16);
+    /* Extra 16 samples at the end, as SIMD loads read 16 samples per row */
+    size = ((ps_dec->u2_pic_wd + 4) * (ps_dec->u2_pic_ht + 4) + 16) * sizeof(WORD16);
     pv_buf = ps_dec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
     memset(pv_buf, 0, size);
@@ -205,11 +206,10 @@ WORD16 isvcd_allocate_dynamic_bufs(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
     ps_svc_lyr_dec->pi2_il_residual_resample_mb_luma_frm_start =
         ps_svc_lyr_dec->pi2_il_residual_resample_luma_base + 2 +
         (2 * ps_svc_lyr_dec->u2_residual_resample_luma_stride);
-    ps_svc_lyr_dec->u4_residual_resample_luma_size =
-        ((ps_dec->u2_pic_wd + 4) * (ps_dec->u2_pic_ht + 4)) * sizeof(WORD16);
+    ps_svc_lyr_dec->u4_residual_resample_luma_size = size;
 
     /* Chroma Residual data at each layer : dafault 0*/
-    size = (((4 + ps_dec->u2_pic_wd) * ((4 + ps_dec->u2_pic_ht) >> 1)) * sizeof(WORD16));
+    size = (((4 + ps_dec->u2_pic_wd) * ((4 + ps_dec->u2_pic_ht) >> 1) + 16) * sizeof(WORD16));
     pv_buf = ps_dec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
     memset(pv_buf, 0, size);
@@ -218,8 +218,7 @@ WORD16 isvcd_allocate_dynamic_bufs(svc_dec_lyr_struct_t *ps_svc_lyr_dec)
     ps_svc_lyr_dec->pi2_il_residual_resample_mb_chroma_frm_start =
         ps_svc_lyr_dec->pi2_il_residual_resample_chroma_base + 2 +
         ps_svc_lyr_dec->u2_residual_resample_chroma_stride;
-    ps_svc_lyr_dec->u4_residual_resample_chroma_size =
-        (((4 + ps_dec->u2_pic_wd) * ((4 + ps_dec->u2_pic_ht) >> 1)) * sizeof(WORD16));
+    ps_svc_lyr_dec->u4_residual_resample_chroma_size = size;
 
     /* mv bank buffer : 16 elements per MB: each at 4x4 block level */
     size = ((ps_dec->u2_pic_wd) * (ps_dec->u2_pic_ht >> 4)) * sizeof(mv_pred_t);
