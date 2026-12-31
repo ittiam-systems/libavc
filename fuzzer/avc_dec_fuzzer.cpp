@@ -32,7 +32,8 @@
 #include "iv.h"
 #include "ivd.h"
 
-#define NELEMENTS(x) (sizeof(x) / sizeof(x[0]))
+#include "fuzzer/FuzzedDataProvider.h"
+
 #define ivd_api_function ih264d_api_function
 const IV_COLOR_FORMAT_T supportedColorFormats[] = {
     IV_YUV_420P,   IV_YUV_420SP_UV, IV_YUV_420SP_VU,
@@ -45,17 +46,7 @@ const IVD_ARCH_T supportedArchitectures[] = {
     ARCH_ARM_NONEON,  ARCH_ARM_A9Q,   ARCH_ARM_NEONINTR, ARCH_ARMV8_GENERIC,
     ARCH_X86_AVX2, ARCH_X86_GENERIC, ARCH_X86_SSSE3, ARCH_X86_SSE42};
 
-enum {
-  OFFSET_COLOR_FORMAT = 6,
-  OFFSET_NUM_CORES,
-  OFFSET_ARCH,
-  /* Should be the last entry */
-  OFFSET_MAX,
-};
-
 const static int kMaxNumDecodeCalls = 100;
-const static int kSupportedColorFormats = NELEMENTS(supportedColorFormats);
-const static int kSupportedArchitectures = NELEMENTS(supportedArchitectures);
 const static int kMaxCores = 4;
 void *iv_aligned_malloc(void *ctxt, WORD32 alignment, WORD32 size) {
   void *buf = NULL;
@@ -73,13 +64,13 @@ void iv_aligned_free(void *ctxt, void *buf) {
 
 class Codec {
  public:
-  Codec(IV_COLOR_FORMAT_T colorFormat, size_t numCores);
+  Codec(FuzzedDataProvider &fdp);
   ~Codec();
 
-  void createCodec();
+  void createCodec(FuzzedDataProvider &fdp);
   void deleteCodec();
   void resetCodec();
-  void setCores();
+  void setCores(FuzzedDataProvider &fdp);
   void allocFrame();
   void freeFrame();
   void decodeHeader(const uint8_t *data, size_t size);
@@ -90,16 +81,15 @@ class Codec {
 
  private:
   IV_COLOR_FORMAT_T mColorFormat;
-  size_t mNumCores;
   iv_obj_t *mCodec;
   ivd_out_bufdesc_t mOutBufHandle;
   uint32_t mWidth;
   uint32_t mHeight;
 };
 
-Codec::Codec(IV_COLOR_FORMAT_T colorFormat, size_t numCores) {
-  mColorFormat = colorFormat;
-  mNumCores = numCores;
+Codec::Codec(FuzzedDataProvider &fdp) {
+  mColorFormat =
+      (IV_COLOR_FORMAT_T)fdp.PickValueInArray(supportedColorFormats);
   mCodec = nullptr;
   mWidth = 0;
   mHeight = 0;
@@ -107,7 +97,7 @@ Codec::Codec(IV_COLOR_FORMAT_T colorFormat, size_t numCores) {
   memset(&mOutBufHandle, 0, sizeof(mOutBufHandle));
 }
 Codec::~Codec() {}
-void Codec::createCodec() {
+void Codec::createCodec(FuzzedDataProvider &fdp) {
   IV_API_CALL_STATUS_T ret;
   ih264d_create_ip_t create_ip{};
   ih264d_create_op_t create_op{};
@@ -119,6 +109,7 @@ void Codec::createCodec() {
   create_ip.s_ivd_create_ip_t.pf_aligned_alloc = iv_aligned_malloc;
   create_ip.s_ivd_create_ip_t.pf_aligned_free = iv_aligned_free;
   create_ip.u4_keep_threads_active = 1;
+  create_ip.u4_disable_ref_retention = fdp.ConsumeBool();
   create_ip.s_ivd_create_ip_t.pv_mem_ctxt = NULL;
   create_ip.s_ivd_create_ip_t.u4_size = sizeof(ih264d_create_ip_t);
   create_op.s_ivd_create_op_t.u4_size = sizeof(ih264d_create_op_t);
@@ -154,14 +145,14 @@ void Codec::resetCodec() {
   ivd_api_function(mCodec, (void *)&s_ctl_ip, (void *)&s_ctl_op);
 }
 
-void Codec::setCores() {
+void Codec::setCores(FuzzedDataProvider &fdp) {
   ih264d_ctl_set_num_cores_ip_t s_ctl_ip{};
   ih264d_ctl_set_num_cores_op_t s_ctl_op{};
 
   s_ctl_ip.e_cmd = IVD_CMD_VIDEO_CTL;
   s_ctl_ip.e_sub_cmd =
       (IVD_CONTROL_API_COMMAND_TYPE_T)IH264D_CMD_CTL_SET_NUM_CORES;
-  s_ctl_ip.u4_num_cores = mNumCores;
+  s_ctl_ip.u4_num_cores = (fdp.ConsumeIntegral<uint8_t>() % kMaxCores) + 1;
   s_ctl_ip.u4_size = sizeof(ih264d_ctl_set_num_cores_ip_t);
   s_ctl_op.u4_size = sizeof(ih264d_ctl_set_num_cores_op_t);
 
@@ -336,20 +327,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size < 1) {
     return 0;
   }
-  size_t colorFormatOfst = std::min((size_t)OFFSET_COLOR_FORMAT, size - 1);
-  size_t numCoresOfst = std::min((size_t)OFFSET_NUM_CORES, size - 1);
-  size_t architectureOfst = std::min((size_t)OFFSET_ARCH, size - 1);
-  size_t architectureIdx = data[architectureOfst] % kSupportedArchitectures;
-  IVD_ARCH_T arch = (IVD_ARCH_T)supportedArchitectures[architectureIdx];
-  size_t colorFormatIdx = data[colorFormatOfst] % kSupportedColorFormats;
-  IV_COLOR_FORMAT_T colorFormat =
-      (IV_COLOR_FORMAT_T)(supportedColorFormats[colorFormatIdx]);
-  uint32_t numCores = (data[numCoresOfst] % kMaxCores) + 1;
+  FuzzedDataProvider fdp(data, size);
+
   size_t numDecodeCalls = 0;
-  Codec *codec = new Codec(colorFormat, numCores);
-  codec->createCodec();
+  Codec *codec = new Codec(fdp);
+  codec->createCodec(fdp);
+
+  IVD_ARCH_T arch = (IVD_ARCH_T)fdp.PickValueInArray(supportedArchitectures);
   codec->setArchitecture(arch);
-  codec->setCores();
+
+  codec->setCores(fdp);
   codec->decodeHeader(data, size);
   codec->setParams(IVD_DECODE_FRAME);
   codec->allocFrame();
