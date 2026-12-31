@@ -106,6 +106,7 @@ void isvcd_compute_bs_non_mbaff_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
     UWORD32 u4_cur_mb_intra, u1_top_mb_typ, u4_cur_mb_fld;
     UWORD32 u4_cur_mb_ibl;
     UWORD32 u1_cur_mb_type;
+    UWORD32 u4_is_b;
     UWORD32 *pu4_bs_table;
 
     UWORD16 *pu2_curr_res_luma_csbp;
@@ -133,6 +134,8 @@ void isvcd_compute_bs_non_mbaff_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
     pu2_top_res_luma_csbp = pu2_curr_res_luma_csbp - ((ps_cur_mb_info->u2_mby != 0) *
                                                       ps_svc_lyr_dec->i4_frm_res_luma_csbp_stride);
 
+    u4_is_b = (ps_dec->ps_computebs_cur_slice->slice_type == B_SLICE);
+
     apv_map_ref_idx_to_poc = (void **) ps_dec->ps_computebs_cur_slice->ppv_map_ref_idx_to_poc + 1;
     u1_cur_mb_type = ps_cur_mb_params->u1_mb_type;
     u1_top_mb_typ = ps_deblk_top_mb->u1_mb_type;
@@ -147,31 +150,39 @@ void isvcd_compute_bs_non_mbaff_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
     /* Check next Mbs   in Mb group                           */
     if(ps_cur_mb_params->u1_deblocking_mode & MB_DISABLE_FILTERING)
     {
-        void **pu4_map_ref_idx_to_poc_l1 = apv_map_ref_idx_to_poc + POC_LIST_L0_TO_L1_DIFF;
+        /* Store Parameter for Top MvPred refernce frame Address */
+        void **ppv_top_mv_pred_addr = ps_cur_mb_info->ps_curmb->u4_pic_addrress;
+        WORD8 *p1_refTop0 = (ps_cur_mv_pred + 12)->i1_ref_frame;
+        WORD8 *p1_refTop1 = (ps_cur_mv_pred + 14)->i1_ref_frame;
+
+        /* Store Left addresses for Next Mb   */
+        void **ppv_left_mv_pred_addr = ps_dec->ps_left_mvpred_addr[!u1_pingpong][1].u4_add;
+        WORD8 *p1_refleft0 = (ps_cur_mv_pred + 3)->i1_ref_frame;
+
+        ppv_top_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refTop0[0]];
+        ppv_left_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
+        ppv_top_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
+        ppv_left_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refleft0[0]];
+
+        if(u4_is_b)
         {
-            /* Store Parameter for Top MvPred refernce frame Address */
-            void **ppv_top_mv_pred_addr = ps_cur_mb_info->ps_curmb->u4_pic_addrress;
-            WORD8 *p1_refTop0 = (ps_cur_mv_pred + 12)->i1_ref_frame;
-            WORD8 *p1_refTop1 = (ps_cur_mv_pred + 14)->i1_ref_frame;
+            void **pu4_map_ref_idx_to_poc_l1 = apv_map_ref_idx_to_poc + POC_LIST_L0_TO_L1_DIFF;
 
-            /* Store Left addresses for Next Mb   */
-            void **ppv_left_mv_pred_addr = ps_dec->ps_left_mvpred_addr[!u1_pingpong][1].u4_add;
-            WORD8 *p1_refleft0 = (ps_cur_mv_pred + 3)->i1_ref_frame;
-
-            ppv_top_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refTop0[0]];
             ppv_top_mv_pred_addr[1] = pu4_map_ref_idx_to_poc_l1[p1_refTop0[1]];
-
-            ppv_left_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
-            ppv_top_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
             ppv_left_mv_pred_addr[3] = pu4_map_ref_idx_to_poc_l1[p1_refTop1[1]];
             ppv_top_mv_pred_addr[3] = pu4_map_ref_idx_to_poc_l1[p1_refTop1[1]];
-
-            ppv_left_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refleft0[0]];
             ppv_left_mv_pred_addr[1] = pu4_map_ref_idx_to_poc_l1[p1_refleft0[1]];
-
-            /* Storing the leftMbtype for next Mb */
-            ps_dec->deblk_left_mb[1].u1_mb_type = ps_cur_mb_params->u1_mb_type;
         }
+        else
+        {
+            ppv_top_mv_pred_addr[1] = NULL;
+            ppv_left_mv_pred_addr[3] = NULL;
+            ppv_top_mv_pred_addr[3] = NULL;
+            ppv_left_mv_pred_addr[1] = NULL;
+        }
+
+        /* Storing the leftMbtype for next Mb */
+        ps_dec->deblk_left_mb[1].u1_mb_type = ps_cur_mb_params->u1_mb_type;
 
         return;
     }
@@ -246,7 +257,6 @@ void isvcd_compute_bs_non_mbaff_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
         if(!u4_cur_mb_ibl)
         {
             UWORD32 u4_is_non16x16 = !!(u1_cur_mb_type & D_PRED_NON_16x16);
-            UWORD32 u4_is_b = (ps_dec->ps_computebs_cur_slice->slice_type == B_SLICE);
             UWORD32 u4_bs_0, u4_bs_4;
 
             u4_bs_0 = pu4_bs_table[0];
@@ -281,31 +291,39 @@ void isvcd_compute_bs_non_mbaff_thread(svc_dec_lyr_struct_t *ps_svc_lyr_dec,
     }
 
     {
-        void **pu4_map_ref_idx_to_poc_l1 = apv_map_ref_idx_to_poc + POC_LIST_L0_TO_L1_DIFF;
+        /* Store Parameter for Top MvPred refernce frame Address */
+        void **ppv_top_mv_pred_addr = ps_cur_mb_info->ps_curmb->u4_pic_addrress;
+        WORD8 *p1_refTop0 = (ps_cur_mv_pred + 12)->i1_ref_frame;
+        WORD8 *p1_refTop1 = (ps_cur_mv_pred + 14)->i1_ref_frame;
+
+        /* Store Left addresses for Next Mb   */
+        void **ppv_left_mv_pred_addr = ps_dec->ps_left_mvpred_addr[!u1_pingpong][1].u4_add;
+        WORD8 *p1_refleft0 = (ps_cur_mv_pred + 3)->i1_ref_frame;
+
+        ppv_top_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refTop0[0]];
+        ppv_left_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
+        ppv_top_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
+        ppv_left_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refleft0[0]];
+
+        if(u4_is_b)
         {
-            /* Store Parameter for Top MvPred refernce frame Address */
-            void **ppv_top_mv_pred_addr = ps_cur_mb_info->ps_curmb->u4_pic_addrress;
-            WORD8 *p1_refTop0 = (ps_cur_mv_pred + 12)->i1_ref_frame;
-            WORD8 *p1_refTop1 = (ps_cur_mv_pred + 14)->i1_ref_frame;
+            void **pu4_map_ref_idx_to_poc_l1 = apv_map_ref_idx_to_poc + POC_LIST_L0_TO_L1_DIFF;
 
-            /* Store Left addresses for Next Mb   */
-            void **ppv_left_mv_pred_addr = ps_dec->ps_left_mvpred_addr[!u1_pingpong][1].u4_add;
-            WORD8 *p1_refleft0 = (ps_cur_mv_pred + 3)->i1_ref_frame;
-
-            ppv_top_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refTop0[0]];
             ppv_top_mv_pred_addr[1] = pu4_map_ref_idx_to_poc_l1[p1_refTop0[1]];
-
-            ppv_left_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
-            ppv_top_mv_pred_addr[2] = apv_map_ref_idx_to_poc[p1_refTop1[0]];
             ppv_left_mv_pred_addr[3] = pu4_map_ref_idx_to_poc_l1[p1_refTop1[1]];
             ppv_top_mv_pred_addr[3] = pu4_map_ref_idx_to_poc_l1[p1_refTop1[1]];
-
-            ppv_left_mv_pred_addr[0] = apv_map_ref_idx_to_poc[p1_refleft0[0]];
             ppv_left_mv_pred_addr[1] = pu4_map_ref_idx_to_poc_l1[p1_refleft0[1]];
-
-            /* Storing the leftMbtype for next Mb */
-            ps_dec->deblk_left_mb[1].u1_mb_type = ps_cur_mb_params->u1_mb_type;
         }
+        else
+        {
+            ppv_top_mv_pred_addr[1] = NULL;
+            ppv_left_mv_pred_addr[3] = NULL;
+            ppv_top_mv_pred_addr[3] = NULL;
+            ppv_left_mv_pred_addr[1] = NULL;
+        }
+
+        /* Storing the leftMbtype for next Mb */
+        ps_dec->deblk_left_mb[1].u1_mb_type = ps_cur_mb_params->u1_mb_type;
     }
 
     /* For transform 8x8 disable deblocking of the intrernal edges of a 8x8 block */
