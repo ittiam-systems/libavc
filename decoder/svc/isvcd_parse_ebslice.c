@@ -1604,19 +1604,7 @@ WORD32 isvcd_parse_ebslice(svc_dec_lyr_struct_t *ps_svc_lyr_dec, UWORD16 u2_firs
             /* BS is moved post recon gen in SVC ext*/
             if(ps_dec->u4_num_cores >= 2)
             {
-                WORD32 num_entries;
-                WORD32 size;
-                num_entries = MAX_FRAMES;
-                if((1 >= ps_dec->ps_cur_sps->u1_num_ref_frames) && (0 == ps_dec->i4_display_delay))
-                {
-                    num_entries = 1;
-                }
-
-                num_entries = ((2 * num_entries) + 1);
-                num_entries *= 2;
-
-                size = num_entries * sizeof(void *);
-                size += PAD_MAP_IDX_POC * sizeof(void *);
+                WORD32 size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_dec);
 
                 memcpy((void *) ps_dec->ps_parse_cur_slice->ppv_map_ref_idx_to_poc,
                        ps_dec->ppv_map_ref_idx_to_poc, size);

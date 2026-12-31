@@ -823,20 +823,7 @@ WORD32 imvcd_allocate_dynamic_bufs(mvc_dec_ctxt_t *ps_mvcd_ctxt)
     ps_view_ctxt->ps_frm_mb_info = pv_buf;
     memset(ps_view_ctxt->ps_frm_mb_info, 0, i4_mem_size);
 
-    if((1 >= ps_view_ctxt->ps_cur_sps->u1_num_ref_frames) && (0 == ps_view_ctxt->i4_display_delay))
-    {
-        i4_num_entries = 1;
-    }
-    else
-    {
-        i4_num_entries = MAX_FRAMES;
-    }
-
-    i4_num_entries = (2 * i4_num_entries) + 1;
-    i4_num_entries *= 2;
-
-    i4_mem_size = i4_num_entries * sizeof(void *);
-    i4_mem_size += PAD_MAP_IDX_POC * sizeof(void *);
+    i4_mem_size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_view_ctxt);
     i4_mem_size *= u4_total_mbs;
     i4_mem_size += sizeof(dec_slice_struct_t) * u4_total_mbs;
     pv_buf = ps_view_ctxt->pf_aligned_alloc(pv_mem_ctxt, i4_default_alignment, i4_mem_size);
@@ -1045,21 +1032,7 @@ void imvcd_init_ref_idx_to_ref_buf_map(mvc_dec_ctxt_t *ps_mvcd_ctxt)
 
     if(ps_view_ctxt->u4_num_cores >= 3)
     {
-        WORD32 i4_size;
-
-        WORD32 i4_num_entries = MAX_FRAMES;
-
-        if((1 >= ps_view_ctxt->ps_cur_sps->u1_num_ref_frames) &&
-           (0 == ps_view_ctxt->i4_display_delay))
-        {
-            i4_num_entries = 1;
-        }
-
-        i4_num_entries = 2 * i4_num_entries + 1;
-        i4_num_entries *= 2;
-
-        i4_size = i4_num_entries * sizeof(void *);
-        i4_size += PAD_MAP_IDX_POC * sizeof(void *);
+        WORD32 i4_size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_view_ctxt);
 
         memcpy(ps_view_ctxt->ps_parse_cur_slice->ppv_map_ref_idx_to_poc,
                ps_view_ctxt->ppv_map_ref_idx_to_poc, i4_size);

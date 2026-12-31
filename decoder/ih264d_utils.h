@@ -99,4 +99,5 @@ WORD32 ih264d_get_next_nal_unit(UWORD8 *pu1_buf,
                                 UWORD32 *pu4_length_of_start_code);
 
 WORD16 ih264d_free_dynamic_bufs(dec_struct_t * ps_dec);
+WORD32 ih264d_get_map_ref_idx_to_poc_slice_size(const dec_struct_t *ps_dec);
 #endif /* _IH264D_UTILS_H_ */
