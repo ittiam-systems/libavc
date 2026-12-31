@@ -1902,6 +1902,30 @@ WORD32 ih264d_create_pic_buffers(UWORD8 u1_num_of_buf,
     return OK;
 }
 
+WORD32 ih264d_get_map_ref_idx_to_poc_slice_size(const dec_struct_t *ps_dec)
+{
+    WORD32 num_entries;
+
+    if(ps_dec->u4_disable_ref_retention &&
+       ps_dec->ps_cur_sps->u1_frame_mbs_only_flag)
+    {
+        /* Progressive streams with reference retention disabled decode only
+         * I/IDR frames (and error-concealment skipped MBs using ref_idx 0);
+         * B slices are always skipped so L1 is never accessed. */
+        num_entries = (2 * 1) + 1;
+    }
+    else
+    {
+        /* Allocate both list 0 and list 1 (L1 is indexed at fixed offset
+         * POC_LIST_L0_TO_L1_DIFF). Interlaced streams under
+         * u4_disable_ref_retention may decode a complementary B second
+         * field, so they also require L1. */
+        num_entries = ((2 * MAX_FRAMES) + 1) * 2;
+    }
+
+    return (num_entries + PAD_MAP_IDX_POC) * (WORD32)sizeof(void *);
+}
+
 /*!
  **************************************************************************
  * \if Function name : ih264d_allocate_dynamic_bufs \endif
@@ -2091,17 +2115,7 @@ WORD16 ih264d_allocate_dynamic_bufs(dec_struct_t * ps_dec)
     memset(ps_dec->ps_frm_mb_info, 0, size);
 
     /* Allocate memory for slice headers dec_slice_struct_t */
-    num_entries = MAX_FRAMES;
-    if((1 >= ps_dec->ps_cur_sps->u1_num_ref_frames) &&
-        (0 == ps_dec->i4_display_delay))
-    {
-        num_entries = 1;
-    }
-    num_entries = ((2 * num_entries) + 1);
-    num_entries *= 2;
-
-    size = num_entries * sizeof(void *);
-    size += PAD_MAP_IDX_POC * sizeof(void *);
+    size = ih264d_get_map_ref_idx_to_poc_slice_size(ps_dec);
     size *= u4_total_mbs;
     size += sizeof(dec_slice_struct_t) * u4_total_mbs;
     pv_buf = ps_dec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
