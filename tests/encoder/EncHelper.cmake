@@ -39,7 +39,8 @@ target_link_libraries(libavc_enc_helper PUBLIC
 libavc_add_executable(
   avc_enc_tests
   libavc_enc_helper
-  SOURCES ${AVC_ROOT}/tests/encoder/EncTests.cpp
+  SOURCES ${AVC_ROOT}/tests/encoder/EncTestUtils.cpp
+          ${AVC_ROOT}/tests/encoder/EncTests.cpp
   LIBS libavc_dec_helper GTest::gtest_main
 )
 target_compile_definitions(avc_enc_tests PRIVATE "PROJECT_DIR=\"${AVC_ROOT}\"")

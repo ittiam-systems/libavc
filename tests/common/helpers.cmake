@@ -44,6 +44,8 @@ add_library(libavc_test_common STATIC
   ${AVC_ROOT}/tests/common/Md5Wrapper.cpp
   ${AVC_ROOT}/tests/common/BitsFile.cpp
   ${AVC_ROOT}/tests/common/RawFile.cpp
+  ${AVC_ROOT}/tests/common/TestUtils.cpp
+  ${AVC_ROOT}/tests/common/YuvSource.cpp
 )
 
 # Export include directories so other libraries/tests can find headers

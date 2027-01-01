@@ -39,5 +39,21 @@ enum class Arch {
   x86_avx2,
 };
 
+enum class RcMode {
+  none = 0,
+  storage = 1,
+  cbrNonLowDelay = 2,
+  cbrLowDelay = 3,
+};
+
+enum class FrameType {
+  na,
+  i,
+  p,
+  b,
+  idr,
+  notCoded,
+};
+
 }  // namespace test
 }  // namespace libavc

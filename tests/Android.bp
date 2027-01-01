@@ -55,6 +55,7 @@ cc_test {
 
     srcs: [
         "decoder/DecTests.cpp",
+        "encoder/EncTestUtils.cpp",
         "encoder/EncTests.cpp",
     ],
 

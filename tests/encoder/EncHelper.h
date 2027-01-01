@@ -24,16 +24,25 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "BitsBuf.h"
 #include "BitsFile.h"
 #include "RawBuf.h"
-#include "RawFile.h"
 #include "TestEnums.h"
+#include "YuvSource.h"
 
 class EncHelper {
  public:
+  struct FrameInfo {
+    bool outputPresent = false;
+    size_t outputBytes = 0;
+    libavc::test::FrameType frameType = libavc::test::FrameType::na;
+    uint32_t timestampLow = 0;
+    uint32_t timestampHigh = 0;
+  };
+
   class Builder {
    public:
     Builder() = default;
@@ -69,8 +78,22 @@ class EncHelper {
       mRcMode = rcMode;
       return *this;
     }  // Rate control mode: NONE (0), STORAGE (1), CBR_NON_LOW_DELAY (2), CBR_LOW_DELAY (3)
+    Builder& setRcMode(libavc::test::RcMode rcMode) {
+      mRcMode = static_cast<size_t>(rcMode);
+      return *this;
+    }
+    Builder& setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize = 0) {
+      mVbvBufferDelay = vbvBufferDelay;
+      mVbvBufSize = vbvBufSize;
+      return *this;
+    }
     Builder& setFrameQp(size_t qp) {
       mFrameQp = qp;
+      return *this;
+    }
+    Builder& setQpRange(size_t minQp, size_t maxQp) {
+      mMinQp = minQp;
+      mMaxQp = maxQp;
       return *this;
     }
 
@@ -92,9 +115,15 @@ class EncHelper {
       return *this;
     }
 
-    // File I/O Parameters
+    // File & Source I/O Parameters
     Builder& setInputFilePath(const std::string& path) {
       mInputFilePath = path;
+      mYuvSource.reset();
+      return *this;
+    }
+    Builder& setYuvSource(std::shared_ptr<libavc::test::YuvSource> source) {
+      mYuvSource = std::move(source);
+      mInputFilePath.reset();
       return *this;
     }
     Builder& setOutFilePath(const std::string& path) {
@@ -119,7 +148,11 @@ class EncHelper {
     size_t mFrameRateNum = 30;
     size_t mFrameRateDenom = 1;
     size_t mRcMode = 1;
+    size_t mVbvBufferDelay = 1000;
+    size_t mVbvBufSize = 0;
     size_t mFrameQp = 26;
+    size_t mMinQp = 4;
+    size_t mMaxQp = 51;
     size_t mQualityPreset = 2;
     size_t mIInterval = 30;
     size_t mIdrInterval = 30;
@@ -128,6 +161,7 @@ class EncHelper {
     size_t mLevel = 41;
 
     std::optional<std::string> mInputFilePath;
+    std::shared_ptr<libavc::test::YuvSource> mYuvSource;
     std::optional<std::string> mOutFilePath;
     std::optional<std::string> mReconMd5FilePath;
     friend class EncHelper;
@@ -142,9 +176,21 @@ class EncHelper {
 
   // Low-level frame encoding
   bool encodeHeader();
+  bool readInputFrame();
   bool encodeFrame(bool& bytesProduced, bool noInput = false);
+  bool encodeFrame(FrameInfo& frameInfo, bool noInput = false);
   bool flushEncoder();
+  bool finishEncoding();
   void deinitEncoder();
+
+  // Dynamic rate control updates (applied on the next encode call)
+  bool setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize = 0);
+  bool setFrameRate(size_t srcFrameRate, size_t tgtFrameRate);
+  bool setQp(size_t initQp, size_t minQp = 4, size_t maxQp = 51);
+
+  // Encoded frame statistics collected across encodeFrame() calls
+  const std::vector<FrameInfo>& encodedFrames() const { return mEncodedFrames; }
+  bool isLast() const { return mIsLast; }
 
   // Thread-safe helpers for reconstruction frames
   void addReconMd5(const std::string& md5);
@@ -169,7 +215,11 @@ class EncHelper {
   size_t mFrameRateNum = 30;
   size_t mFrameRateDenom = 1;
   size_t mRcMode = 1;
+  size_t mVbvBufferDelay = 1000;
+  size_t mVbvBufSize = 0;
   size_t mFrameQp = 26;
+  size_t mMinQp = 4;
+  size_t mMaxQp = 51;
   size_t mQualityPreset = 2;
   size_t mIInterval = 30;
   size_t mIdrInterval = 30;
@@ -183,8 +233,9 @@ class EncHelper {
 
   std::mutex mReconMutex;
   std::vector<std::string> mReconMd5s;
+  std::vector<FrameInfo> mEncodedFrames;
 
-  RawFile mRawFile;
+  std::shared_ptr<libavc::test::YuvSource> mYuvSource;
   BitsFile mBitsFile;
 
   RawBuf mInputBuf;
