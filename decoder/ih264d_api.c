@@ -2269,8 +2269,13 @@ WORD32 ih264d_video_decode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op)
     }
 
     ps_dec_op->u4_num_bytes_consumed = 0;
-    ps_dec_op->i4_reorder_depth = -1;
-    ps_dec_op->i4_display_index = DEFAULT_POC;
+    /* api_check_struct_sanity() also accepts an output struct that ends at
+       u4_output_present, short of the two fields below */
+    if(ps_dec_op->u4_size >= sizeof(ivd_video_decode_op_t))
+    {
+        ps_dec_op->i4_reorder_depth = -1;
+        ps_dec_op->i4_display_index = DEFAULT_POC;
+    }
     ps_dec->ps_out_buffer = NULL;
 
     if(ps_dec_ip->u4_size
