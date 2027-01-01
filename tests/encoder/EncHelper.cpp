@@ -26,7 +26,6 @@
 
 #include "BitsFile.h"
 #include "Md5Wrapper.h"
-#include "RawFile.h"
 
 // Include internal libavc encoder headers here inside the .cpp file to prevent
 // public header pollution
@@ -105,6 +104,23 @@ static IV_COLOR_FORMAT_T getNativeColorFormat(libavc::test::Format format) {
   return IV_YUV_420P;
 }
 
+static libavc::test::FrameType getFrameType(UWORD32 nativeFrameType) {
+  switch (nativeFrameType) {
+    case IV_I_FRAME:
+      return libavc::test::FrameType::i;
+    case IV_P_FRAME:
+      return libavc::test::FrameType::p;
+    case IV_B_FRAME:
+      return libavc::test::FrameType::b;
+    case IV_IDR_FRAME:
+      return libavc::test::FrameType::idr;
+    case IV_NOT_CODED_FRAME:
+      return libavc::test::FrameType::notCoded;
+    default:
+      return libavc::test::FrameType::na;
+  }
+}
+
 static bool setEncMode(void* codec, IVE_ENC_MODE_T encMode) {
   ive_ctl_set_enc_mode_ip_t encModeIp = {};
   ive_ctl_set_enc_mode_op_t encModeOp = {};
@@ -130,7 +146,11 @@ std::unique_ptr<EncHelper> EncHelper::Builder::build() {
   helper->mFrameRateNum = mFrameRateNum;
   helper->mFrameRateDenom = mFrameRateDenom;
   helper->mRcMode = mRcMode;
+  helper->mVbvBufferDelay = mVbvBufferDelay;
+  helper->mVbvBufSize = mVbvBufSize;
   helper->mFrameQp = mFrameQp;
+  helper->mMinQp = mMinQp;
+  helper->mMaxQp = mMaxQp;
   helper->mQualityPreset = mQualityPreset;
   helper->mIInterval = mIInterval;
   helper->mIdrInterval = mIdrInterval;
@@ -141,9 +161,24 @@ std::unique_ptr<EncHelper> EncHelper::Builder::build() {
   helper->mOutFilePath = mOutFilePath;
   helper->mReconMd5FilePath = mReconMd5FilePath;
 
-  // Open input raw YUV file
-  if (!mInputFilePath.has_value() ||
-      !helper->mRawFile.open(*mInputFilePath, true)) {
+  // Open input YUV source (either explicitly supplied or file-backed)
+  if (mYuvSource) {
+    helper->mYuvSource = mYuvSource;
+    if (mYuvSource->isSynthetic()) {
+      if (helper->mWidth == 0 && helper->mHeight == 0) {
+        helper->mWidth = mYuvSource->width();
+        helper->mHeight = mYuvSource->height();
+        helper->mFormat = mYuvSource->format();
+      } else if (helper->mWidth != mYuvSource->width() ||
+                 helper->mHeight != mYuvSource->height() ||
+                 helper->mFormat != mYuvSource->format()) {
+        return nullptr;
+      }
+    }
+  } else if (mInputFilePath.has_value()) {
+    helper->mYuvSource = libavc::test::YuvSource::fromFile(*mInputFilePath);
+  }
+  if (!helper->mYuvSource || !helper->mYuvSource->isValid()) {
     return nullptr;
   }
 
@@ -316,19 +351,9 @@ bool EncHelper::initEncoder() {
 
   // 8. Set frame rate
   {
-    ive_ctl_set_frame_rate_ip_t fpsIp = {};
-    ive_ctl_set_frame_rate_op_t fpsOp = {};
-    fpsIp.u4_size = sizeof(ive_ctl_set_frame_rate_ip_t);
-    fpsOp.u4_size = sizeof(ive_ctl_set_frame_rate_op_t);
-    fpsIp.e_cmd = IVE_CMD_VIDEO_CTL;
-    fpsIp.e_sub_cmd = IVE_CMD_CTL_SET_FRAMERATE;
-    uint32_t fps = static_cast<uint32_t>(
-        mFrameRateNum / std::max<size_t>(1, mFrameRateDenom));
-    fpsIp.u4_src_frame_rate = fps ? fps : 30;
-    fpsIp.u4_tgt_frame_rate = fps ? fps : 30;
-    fpsIp.u4_timestamp_high = -1;
-    fpsIp.u4_timestamp_low = -1;
-    if (ih264e_api_function(codecObj, &fpsIp, &fpsOp) != IV_SUCCESS) {
+    size_t fps = mFrameRateNum / std::max<size_t>(1, mFrameRateDenom);
+    fps = fps ? fps : 30;
+    if (!setFrameRate(fps, fps)) {
       deinitEncoder();
       return false;
     }
@@ -371,28 +396,9 @@ bool EncHelper::initEncoder() {
   }
 
   // 11. Set QP
-  {
-    ive_ctl_set_qp_ip_t qpIp = {};
-    ive_ctl_set_qp_op_t qpOp = {};
-    qpIp.u4_size = sizeof(ive_ctl_set_qp_ip_t);
-    qpOp.u4_size = sizeof(ive_ctl_set_qp_op_t);
-    qpIp.e_cmd = IVE_CMD_VIDEO_CTL;
-    qpIp.e_sub_cmd = IVE_CMD_CTL_SET_QP;
-    qpIp.u4_i_qp = mFrameQp;
-    qpIp.u4_i_qp_min = 4;
-    qpIp.u4_i_qp_max = MAX_H264_QP;
-    qpIp.u4_p_qp = mFrameQp;
-    qpIp.u4_p_qp_min = 4;
-    qpIp.u4_p_qp_max = MAX_H264_QP;
-    qpIp.u4_b_qp = mFrameQp;
-    qpIp.u4_b_qp_min = 4;
-    qpIp.u4_b_qp_max = MAX_H264_QP;
-    qpIp.u4_timestamp_high = -1;
-    qpIp.u4_timestamp_low = -1;
-    if (ih264e_api_function(codecObj, &qpIp, &qpOp) != IV_SUCCESS) {
-      deinitEncoder();
-      return false;
-    }
+  if (!setQp(mFrameQp, mMinQp, mMaxQp)) {
+    deinitEncoder();
+    return false;
   }
 
   // 12. Set AIR params
@@ -414,21 +420,9 @@ bool EncHelper::initEncoder() {
   }
 
   // 13. Set VBV params
-  {
-    ive_ctl_set_vbv_params_ip_t vbvIp = {};
-    ive_ctl_set_vbv_params_op_t vbvOp = {};
-    vbvIp.u4_size = sizeof(ive_ctl_set_vbv_params_ip_t);
-    vbvOp.u4_size = sizeof(ive_ctl_set_vbv_params_op_t);
-    vbvIp.e_cmd = IVE_CMD_VIDEO_CTL;
-    vbvIp.e_sub_cmd = IVE_CMD_CTL_SET_VBV_PARAMS;
-    vbvIp.u4_vbv_buf_size = 0;
-    vbvIp.u4_vbv_buffer_delay = 1000;
-    vbvIp.u4_timestamp_high = -1;
-    vbvIp.u4_timestamp_low = -1;
-    if (ih264e_api_function(codecObj, &vbvIp, &vbvOp) != IV_SUCCESS) {
-      deinitEncoder();
-      return false;
-    }
+  if (!setVbvParams(mVbvBufferDelay, mVbvBufSize)) {
+    deinitEncoder();
+    return false;
   }
 
   // 14. Set ME params
@@ -529,6 +523,7 @@ bool EncHelper::initEncoder() {
   mIsLast = false;
   mTimestampLow = 0;
   mReconMd5s.clear();
+  mEncodedFrames.clear();
   return true;
 }
 
@@ -587,6 +582,96 @@ std::string EncHelper::computeReconFrameMd5(void* pv_recon_buf) {
   return md5.finalize();
 }
 
+bool EncHelper::setVbvParams(size_t vbvBufferDelay, size_t vbvBufSize) {
+  if (!mCodec) {
+    return false;
+  }
+
+  ive_ctl_set_vbv_params_ip_t vbvIp = {};
+  ive_ctl_set_vbv_params_op_t vbvOp = {};
+  vbvIp.u4_size = sizeof(ive_ctl_set_vbv_params_ip_t);
+  vbvOp.u4_size = sizeof(ive_ctl_set_vbv_params_op_t);
+  vbvIp.e_cmd = IVE_CMD_VIDEO_CTL;
+  vbvIp.e_sub_cmd = IVE_CMD_CTL_SET_VBV_PARAMS;
+  vbvIp.u4_vbv_buf_size = static_cast<UWORD32>(vbvBufSize);
+  vbvIp.u4_vbv_buffer_delay = static_cast<UWORD32>(vbvBufferDelay);
+  vbvIp.u4_timestamp_high = 0xFFFFFFFFu;
+  vbvIp.u4_timestamp_low = 0xFFFFFFFFu;
+
+  if (ih264e_api_function(static_cast<iv_obj_t*>(mCodec), &vbvIp, &vbvOp) !=
+      IV_SUCCESS) {
+    return false;
+  }
+
+  mVbvBufferDelay = vbvBufferDelay;
+  mVbvBufSize = vbvBufSize;
+  return true;
+}
+
+bool EncHelper::setFrameRate(size_t srcFrameRate, size_t tgtFrameRate) {
+  if (!mCodec) {
+    return false;
+  }
+
+  ive_ctl_set_frame_rate_ip_t fpsIp = {};
+  ive_ctl_set_frame_rate_op_t fpsOp = {};
+  fpsIp.u4_size = sizeof(ive_ctl_set_frame_rate_ip_t);
+  fpsOp.u4_size = sizeof(ive_ctl_set_frame_rate_op_t);
+  fpsIp.e_cmd = IVE_CMD_VIDEO_CTL;
+  fpsIp.e_sub_cmd = IVE_CMD_CTL_SET_FRAMERATE;
+  fpsIp.u4_src_frame_rate = static_cast<UWORD32>(srcFrameRate);
+  fpsIp.u4_tgt_frame_rate = static_cast<UWORD32>(tgtFrameRate);
+  fpsIp.u4_timestamp_high = 0xFFFFFFFFu;
+  fpsIp.u4_timestamp_low = 0xFFFFFFFFu;
+
+  if (ih264e_api_function(static_cast<iv_obj_t*>(mCodec), &fpsIp, &fpsOp) !=
+      IV_SUCCESS) {
+    return false;
+  }
+
+  mFrameRateNum = tgtFrameRate;
+  mFrameRateDenom = 1;
+  return true;
+}
+
+bool EncHelper::setQp(size_t initQp, size_t minQp, size_t maxQp) {
+  if (!mCodec) {
+    return false;
+  }
+
+  ive_ctl_set_qp_ip_t qpIp = {};
+  ive_ctl_set_qp_op_t qpOp = {};
+  qpIp.u4_size = sizeof(ive_ctl_set_qp_ip_t);
+  qpOp.u4_size = sizeof(ive_ctl_set_qp_op_t);
+  qpIp.e_cmd = IVE_CMD_VIDEO_CTL;
+  qpIp.e_sub_cmd = IVE_CMD_CTL_SET_QP;
+  qpIp.u4_i_qp = static_cast<UWORD32>(initQp);
+  qpIp.u4_i_qp_min = static_cast<UWORD32>(minQp);
+  qpIp.u4_i_qp_max = static_cast<UWORD32>(maxQp);
+  qpIp.u4_p_qp = static_cast<UWORD32>(initQp);
+  qpIp.u4_p_qp_min = static_cast<UWORD32>(minQp);
+  qpIp.u4_p_qp_max = static_cast<UWORD32>(maxQp);
+  qpIp.u4_b_qp = static_cast<UWORD32>(initQp);
+  qpIp.u4_b_qp_min = static_cast<UWORD32>(minQp);
+  qpIp.u4_b_qp_max = static_cast<UWORD32>(maxQp);
+  qpIp.u4_timestamp_high = 0xFFFFFFFFu;
+  qpIp.u4_timestamp_low = 0xFFFFFFFFu;
+
+  if (ih264e_api_function(static_cast<iv_obj_t*>(mCodec), &qpIp, &qpOp) !=
+      IV_SUCCESS) {
+    return false;
+  }
+
+  mFrameQp = initQp;
+  mMinQp = minQp;
+  mMaxQp = maxQp;
+  return true;
+}
+
+bool EncHelper::readInputFrame() {
+  return mYuvSource && mYuvSource->read(mInputBuf);
+}
+
 bool EncHelper::encodeHeader() {
   if (!mCodec) {
     return false;
@@ -623,7 +708,14 @@ bool EncHelper::encodeHeader() {
 }
 
 bool EncHelper::encodeFrame(bool& bytesProduced, bool noInput) {
-  bytesProduced = false;
+  FrameInfo frameInfo;
+  bool ok = encodeFrame(frameInfo, noInput);
+  bytesProduced = ok && frameInfo.outputPresent && frameInfo.outputBytes > 0;
+  return ok;
+}
+
+bool EncHelper::encodeFrame(FrameInfo& frameInfo, bool noInput) {
+  frameInfo = {};
   if (!mCodec) {
     return false;
   }
@@ -679,12 +771,20 @@ bool EncHelper::encodeFrame(bool& bytesProduced, bool noInput) {
     return false;
   }
 
-  if (encodeOp.s_ive_op.output_present == 1 &&
-      encodeOp.s_ive_op.s_out_buf.u4_bytes > 0) {
-    mOutputBuf.setSize(encodeOp.s_ive_op.s_out_buf.u4_bytes);
-    mOutputBuf.setOffset(0);
-    bytesProduced = true;
-    mBitsFile.write(mOutputBuf, encodeOp.s_ive_op.s_out_buf.u4_bytes);
+  frameInfo.outputPresent = (encodeOp.s_ive_op.output_present == 1);
+  frameInfo.outputBytes =
+      frameInfo.outputPresent ? encodeOp.s_ive_op.s_out_buf.u4_bytes : 0;
+  frameInfo.frameType = getFrameType(encodeOp.s_ive_op.u4_encoded_frame_type);
+  frameInfo.timestampLow = encodeOp.s_ive_op.u4_timestamp_low;
+  frameInfo.timestampHigh = encodeOp.s_ive_op.u4_timestamp_high;
+
+  if (frameInfo.outputPresent) {
+    if (frameInfo.outputBytes > 0) {
+      mOutputBuf.setSize(frameInfo.outputBytes);
+      mOutputBuf.setOffset(0);
+      mBitsFile.write(mOutputBuf, frameInfo.outputBytes);
+    }
+    mEncodedFrames.push_back(frameInfo);
   }
 
   if (mReconMd5FilePath.has_value() && encodeOp.s_ive_op.dump_recon == 1 &&
@@ -715,22 +815,7 @@ bool EncHelper::flushEncoder() {
   return true;
 }
 
-bool EncHelper::encodeFile() {
-  mReconMd5s.clear();
-  mIsLast = false;
-  mTimestampLow = 0;
-
-  if (!encodeHeader()) {
-    return false;
-  }
-
-  while (mRawFile.read(mInputBuf)) {
-    bool bytesProduced = false;
-    if (!encodeFrame(bytesProduced)) {
-      return false;
-    }
-  }
-
+bool EncHelper::finishEncoding() {
   if (!flushEncoder()) {
     return false;
   }
@@ -750,4 +835,24 @@ bool EncHelper::encodeFile() {
   }
 
   return true;
+}
+
+bool EncHelper::encodeFile() {
+  mReconMd5s.clear();
+  mEncodedFrames.clear();
+  mIsLast = false;
+  mTimestampLow = 0;
+
+  if (!encodeHeader()) {
+    return false;
+  }
+
+  while (readInputFrame()) {
+    bool bytesProduced = false;
+    if (!encodeFrame(bytesProduced)) {
+      return false;
+    }
+  }
+
+  return finishEncoding();
 }

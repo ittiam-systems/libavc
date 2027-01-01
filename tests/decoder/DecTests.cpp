@@ -18,7 +18,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -27,6 +26,7 @@
 
 #include "DecHelper.h"
 #include "TestEnums.h"
+#include "TestUtils.h"
 
 namespace libavc {
 namespace test {
@@ -39,14 +39,6 @@ struct DecodeStreamConfig {
 
 void PrintTo(const DecodeStreamConfig& config, ::std::ostream* os) {
   *os << config.inputFile;
-}
-
-// Helper to resolve absolute file path for test assets
-static std::string getFullPath(const std::string& inputFile) {
-  if (const char* envPath = std::getenv("AVC_TEST_DIR")) {
-    return std::string(envPath) + "/" + inputFile;
-  }
-  return inputFile;
 }
 
 class DecTestFixture
